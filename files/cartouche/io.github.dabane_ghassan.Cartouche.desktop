@@ -3,7 +3,7 @@ Type=Application
 Name=Cartouche
 GenericName=Dynamic Island
 Comment=A Dynamic Island for the GNOME top bar
-Exec=/home/harsh/.local/bin/cartouche settings
+Exec=/home/USER/.local/bin/cartouche settings
 Icon=io.github.dabane_ghassan.Cartouche
 Terminal=false
 Categories=Utility;GNOME;Settings;
@@ -13,4 +13,4 @@ Actions=open;
 
 [Desktop Action open]
 Name=Open the Island
-Exec=/home/harsh/.local/bin/cartouche open
+Exec=/home/USER/.local/bin/cartouche open

@@ -40,7 +40,7 @@ copy .config/nothing-widgets/config.json          config/nothing-widgets/config.
 copy .config/nothing-widgets/display.json         config/nothing-widgets/display.json
 copy .config/nothing-widgets/glyphs               config/nothing-widgets/glyphs
 # glyphs of copyrighted characters stay on this computer, never in the package
-rm -f "$N/config/nothing-widgets/glyphs/"{deadpool,shrek,spiderman,pacman-1}.json
+rm -f "$N/config/nothing-widgets/glyphs/"{deadpool,shrek,spiderman,pacman-1,discord-spinner,steam-big-pic}.json
 copy .config/fusion-os/gpu.json                   config/fusion-os/gpu.json
 
 echo "[wallpapers]"
@@ -99,7 +99,11 @@ json.dump(tweaks, open(sys.argv[1], 'w'), indent=1)
 print('  + VS Code:', tweaks or 'none')
 PY
 
-echo "$H" > "$N/SOURCE_HOME"
+# replace this computer's home folder with a placeholder: the package never carries a username
+for f in config/nothing-widgets/config.json applications/os.fusion.Suite.desktop cartouche/io.github.dabane_ghassan.Cartouche.desktop; do
+    [ -f "$N/$f" ] && sed -i "s#$H#/home/USER#g" "$N/$f"
+done
+echo /home/USER > "$N/SOURCE_HOME"
 date -Iseconds > "$N/BACKUP_DATE"
 gnome-shell --version 2>/dev/null > "$N/GNOME_VERSION" || true
 ( cd "$N" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
