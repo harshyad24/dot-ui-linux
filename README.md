@@ -222,7 +222,7 @@ No git? Download the ZIP from the green **Code** button on GitHub, extract it, a
 |---|---|
 | Widget layout, city, theme mode, current glyph | `~/.config/nothing-widgets/config.json` |
 | Display switcher setup (ultrawide on HDMI-1) | `~/.config/nothing-widgets/display.json` |
-| Your **14 imported Glyph Museum glyphs** | `~/.config/nothing-widgets/glyphs/` |
+| **10 imported Glyph Museum glyphs** (community designs, each file links to its post and author) | `~/.config/nothing-widgets/glyphs/` |
 | GPU profile + per-app GPU choices | `~/.config/fusion-os/gpu.json` |
 | FUSION_OS app (Python backend + HTML UI) | `~/fusion-os/app/` |
 | Hidden launcher used by "Details…" | `~/.local/share/applications/os.fusion.Suite.desktop` |

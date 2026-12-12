@@ -39,6 +39,8 @@ echo "[widget / display / GPU settings, glyphs]"
 copy .config/nothing-widgets/config.json          config/nothing-widgets/config.json
 copy .config/nothing-widgets/display.json         config/nothing-widgets/display.json
 copy .config/nothing-widgets/glyphs               config/nothing-widgets/glyphs
+# glyphs of copyrighted characters stay on this computer, never in the package
+rm -f "$N/config/nothing-widgets/glyphs/"{deadpool,shrek,spiderman,pacman-1}.json
 copy .config/fusion-os/gpu.json                   config/fusion-os/gpu.json
 
 echo "[wallpapers]"

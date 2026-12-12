@@ -9,3 +9,9 @@ files/backgrounds/*spiderman*
 
 # demo recorder media: downloaded by fusion-os/dev/demo/fetch-media.sh
 files/fusion-os/dev/demo/media/
+
+# copyrighted-character glyphs: kept locally, never published
+files/config/nothing-widgets/glyphs/deadpool.json
+files/config/nothing-widgets/glyphs/shrek.json
+files/config/nothing-widgets/glyphs/spiderman.json
+files/config/nothing-widgets/glyphs/pacman-1.json
