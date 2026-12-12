@@ -28,10 +28,8 @@ whether it is in the backup, and where it lives.
 | ✔ | `~/fusion-os/plymouth-mac/` | Ubuntu Mac splash: theme, assets, `install.sh`/`restore.sh` |
 | ✔ | `~/fusion-os/boot/fast-boot.sh` | GRUB fast boot (`--undo` to remove) |
 | ✖ | `~/fusion-os/dev/` | headless test harness, development only |
-| ✖ | `~/fusion-os/backups/nvme0n1-gpt-*.bin` | partition table of *this* disk before the merge: useful only here |
 | ✔ | `~/.local/share/applications/os.fusion.Suite.desktop` | hidden launcher |
 | ↺ | `~/.local/share/applications/*` with `X-Fusion-GPU=managed` | per-app GPU choices, recreated from the GPU tile |
-| ✖ | `~/.local/share/applications/FIFA 22.desktop` etc. | made by Steam |
 | ✔ (opt.) | `~/.local/share/fusion-os/wellbeing.db` | `--with-data` |
 | ✔ | `~/.local/share/backgrounds/` | |
 | ✔ | VS Code `window.titleBarStyle: native` | `app-tweaks.json` |
@@ -48,7 +46,6 @@ whether it is in the backup, and where it lives.
 |---|---|
 | NVIDIA 620 open driver, HWE kernel, restricted addons | from the Ubuntu installer |
 | `systemd-container` package (3 Dec) | installed for headless testing, not needed by the desktop |
-| Root partition grown by 8 GB | one-off; partition table backup in `~/fusion-os/backups/` |
 | FUSION_OS Plymouth splash | installed then removed at your request; source kept |
 | `/etc/grub.d/99_fast_boot` (5 Dec) | hides the GRUB menu (Esc shows it); from `~/fusion-os/boot/fast-boot.sh` |
 | `/usr/share/plymouth/themes/ubuntu-mac` + default-theme alternative | Ubuntu Mac splash; old settings in `/var/backups/ubuntu-mac-splash` |
