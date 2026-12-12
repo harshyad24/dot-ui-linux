@@ -1,7 +1,7 @@
 {
-  "_help": "Edit and save: widgets reload automatically. theme: auto | dark | light. city: e.g. \"Mumbai\" (weather, via open-meteo.com). photo: an image file or a folder (rotates every photoInterval seconds; empty = your Pictures folder). Drag widgets to move them; delete \"positions\" to reset the layout.",
+  "_help": "Edit and save: widgets reload automatically. theme: auto | dark | light. city: e.g. \"London\" (weather, via open-meteo.com). photo: an image file or a folder (rotates every photoInterval seconds; empty = your Pictures folder). Drag widgets to move them; delete \"positions\" to reset the layout.",
   "theme": "auto",
-  "city": "Mumbai",
+  "city": "",
   "temperatureUnit": "celsius",
   "photo": "~/Pictures",
   "photoInterval": 60,
@@ -21,7 +21,7 @@
     "wellbeing": true
   },
   "weatherForecast": true,
-  "weatherAutoLocation": true,
+  "weatherAutoLocation": false,
   "performanceLayout": "vertical",
   "layouts": {
     "media": "horizontal",

@@ -222,7 +222,7 @@ No git? Download the ZIP from the green **Code** button on GitHub, extract it, a
 |---|---|
 | Widget layout, city, theme mode, current glyph | `~/.config/nothing-widgets/config.json` |
 | Display switcher setup (ultrawide on HDMI-1) | `~/.config/nothing-widgets/display.json` |
-| **10 imported Glyph Museum glyphs** (community designs, each file links to its post and author) | `~/.config/nothing-widgets/glyphs/` |
+| **8 imported Glyph Museum glyphs** (community designs, each file links to its post and author) | `~/.config/nothing-widgets/glyphs/` |
 | GPU profile + per-app GPU choices | `~/.config/fusion-os/gpu.json` |
 | FUSION_OS app (Python backend + HTML UI) | `~/fusion-os/app/` |
 | Hidden launcher used by "Details…" | `~/.local/share/applications/os.fusion.Suite.desktop` |
@@ -230,8 +230,8 @@ No git? Download the ZIP from the green **Code** button on GitHub, extract it, a
 | Boot extras (need `sudo`, see step 6 above) | `~/fusion-os/boot/` (fast boot), `~/fusion-os/plymouth-mac/` (macOS-style splash) |
 | Wellbeing history (only with `--with-data`) | `~/.local/share/fusion-os/wellbeing.db` |
 
-The installer rewrites paths that contain the old home folder (`/home/harsh`), so it
-works with a different user name too.
+Paths in the package use the placeholder `/home/USER`; the installer rewrites them to your
+home folder.
 
 ---
 
@@ -339,12 +339,36 @@ cd ~/Downloads/Nothing-Ubuntu-Setup && git add -A && git commit -m "Update" && g
 
 ## Credits & licences
 
+Full licence texts are in [`LICENSES/`](LICENSES).
+
 | Part | Source | Licence |
 |---|---|---|
-| WhiteSur icons & cursors | [vinceliuice/WhiteSur-icon-theme](https://github.com/vinceliuice/WhiteSur-icon-theme), [WhiteSur-cursors](https://github.com/vinceliuice/WhiteSur-cursors) | GPL-3.0 |
-| Cartouche (Dynamic Island) | [dabane-ghassan/cartouche](https://github.com/dabane-ghassan/cartouche) | see its repository |
-| Space Grotesk, Space Mono, Doto | Google Fonts | SIL Open Font License 1.1 |
+| WhiteSur icons | [vinceliuice/WhiteSur-icon-theme](https://github.com/vinceliuice/WhiteSur-icon-theme) | GPL-3.0 |
+| WhiteSur cursors | [vinceliuice/WhiteSur-cursors](https://github.com/vinceliuice/WhiteSur-cursors) | GPL-3.0 |
+| Nothing-macOS GTK / Shell theme (recoloured and modified) | based on [vinceliuice/WhiteSur-gtk-theme](https://github.com/vinceliuice/WhiteSur-gtk-theme) | MIT |
+| Cartouche (Dynamic Island, with local changes) | [dabane-ghassan/cartouche](https://github.com/dabane-ghassan/cartouche) | MIT |
+| User Themes extension | [GNOME Shell Extensions](https://gitlab.gnome.org/GNOME/gnome-shell-extensions) | GPL-2.0 or later |
+| Space Grotesk, Space Mono, Doto | Google Fonts ([Space Grotesk](https://github.com/floriankarsten/space-grotesk), [Space Mono](https://github.com/googlefonts/spacemono), [Doto](https://github.com/oliverlalan/Doto)) | SIL Open Font License 1.1 |
 | Weather data | [open-meteo.com](https://open-meteo.com) | CC BY 4.0 |
-| Nothing-macOS theme, nothing-widgets, nothing-display, quick-pages, FUSION_OS, boot splash | made for this setup | |
+| Sample photo in the photo widget (`assets/sample.jpeg`) | [jaxparrow07/nothing-kde-widgets](https://github.com/jaxparrow07/nothing-kde-widgets) | GPL-3.0 |
+| Wallpaper in the screenshots: *Snowy Ubuntu* (not included) | moskalenko-v, Ubuntu 26.04 wallpapers | CC BY-SA 4.0 |
+| Demo music and cover (not included, fetched by `fetch-media.sh`) | Michael Laucke, *Gymnopédies 1 & 2*; Suzanne Valadon, portrait of Erik Satie | Public domain |
+| Nothing-widgets, nothing-display, quick-pages, FUSION_OS, boot splash & chime, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | |
+
+**Glyph Museum glyphs.** The 8 imported glyphs in `files/config/nothing-widgets/glyphs/` are community
+designs from [Glyph Museum](https://glyphmuseum.com); each file links to its post. Thanks to their authors:
+
+| Glyph | Author |
+|---|---|
+| [Dance Dance](https://app.glyphmuseum.com/post/10265) | that1shu |
+| [LSD Zebra](https://app.glyphmuseum.com/post/16542) | jango |
+| [Matrix number](https://app.glyphmuseum.com/post/18772) | sgabelli |
+| [Nothing Animation](https://app.glyphmuseum.com/post/6650) (remix of [#1904](https://app.glyphmuseum.com/post/1904)) | not listed |
+| [Rupee](https://app.glyphmuseum.com/post/10406) | virus07321 |
+| [skeleton](https://app.glyphmuseum.com/post/5456) | zahir |
+| [Skeletons](https://app.glyphmuseum.com/post/4234) | slayer |
+| [Unlock/Lock Remix](https://app.glyphmuseum.com/post/20559) (remix of [#9843](https://app.glyphmuseum.com/post/9843)) | danykodkod |
+
+If you made one of these and want it credited differently or removed, open an issue.
 
 An unofficial, independent fan project: not affiliated with or endorsed by Nothing Technology Limited, Apple or Canonical. "Nothing", "Nothing OS", "macOS" and "Ubuntu" are trademarks of their owners and are used here only to describe the style this setup is inspired by.

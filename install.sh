@@ -34,7 +34,7 @@ err()  { echo "  ${R}✗${X} $*"; }
 run()  { if [ $DRY = 1 ]; then echo "  ${D}would: $*${X}"; else "$@"; fi; }
 
 [ -d "$F" ] || { err "files/ not found next to install.sh"; exit 1; }
-SRC_HOME="$(cat "$F/SOURCE_HOME" 2>/dev/null || echo /home/harsh)"
+SRC_HOME="$(cat "$F/SOURCE_HOME" 2>/dev/null || echo /home/USER)"
 
 # The VS Code snap and some terminals hide the real GNOME schemas; use the system ones.
 export XDG_DATA_DIRS="/usr/share/ubuntu:/usr/local/share:/usr/share:/var/lib/snapd/desktop"
