@@ -7,8 +7,8 @@ files/fonts/nothing/ndot*
 files/fonts/nothing/ntype82*
 files/backgrounds/*spiderman*
 
-# demo recorder media: downloaded by fusion-os/dev/demo/fetch-media.sh
-files/fusion-os/dev/demo/media/
+# demo recorder media: downloaded by dot-ui/dev/demo/fetch-media.sh
+files/dot-ui/dev/demo/media/
 
 # copyrighted-character glyphs: kept locally, never published
 files/config/nothing-widgets/glyphs/deadpool.json

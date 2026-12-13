@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=DOT-UI Storage
+Comment=See what uses your disk and clean it up safely
+Exec=env DOTUI_PAGE=storage python3 /home/USER/dot-ui/app/dot_ui.py
+Icon=drive-harddisk
+Categories=System;
+Keywords=disk;storage;cleanup;space;
+StartupWMClass=org.dotui.Suite
+NoDisplay=true

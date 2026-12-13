@@ -92,6 +92,17 @@ const WIDGET_NAMES = {
     'wellbeing': 'Screen Time',
 };
 
+// dot-ui > Widgets talks to the desktop through this: a card dragged out of that window
+// becomes a widget that follows the pointer until it is dropped on the desktop.
+const DBUS_NAME = 'org.dotui.Widgets';
+const DBUS_PATH = '/org/dotui/Widgets';
+const DBUS_IFACE = `<node><interface name="org.dotui.Widgets">
+  <method name="DragBegin"><arg type="s" name="id" direction="in"/><arg type="b" name="ok" direction="out"/></method>
+  <method name="DragEnd"><arg type="b" name="cancel" direction="in"/><arg type="s" name="result" direction="out"/></method>
+  <signal name="Changed"/>
+</interface></node>`;
+const DOTUI_APP = GLib.build_filenamev([GLib.get_home_dir(), 'dot-ui', 'app', 'dot_ui.py']);
+
 // Desktop-icons windows (Ubuntu's DING and similar) cover the whole desktop;
 // widgets must sit just above them so they get the clicks.
 function isDesktopWindow(mw) {
@@ -2044,9 +2055,9 @@ class HourDots extends St.DrawingArea {
 
 class WellbeingWidget extends NWidget {
     activate() {
-        const app = GLib.build_filenamev([GLib.get_home_dir(), 'fusion-os', 'app', 'fusion_os.py']);
+        const app = GLib.build_filenamev([GLib.get_home_dir(), 'dot-ui', 'app', 'dot_ui.py']);
         if (GLib.file_test(app, GLib.FileTest.EXISTS))
-            spawn(['env', 'FUSION_PAGE=wellbeing', 'python3', app]);
+            spawn(['env', 'DOTUI_PAGE=wellbeing', 'python3', app]);
         else
             spawn(['gnome-control-center', 'wellbeing']);
     }
@@ -2101,10 +2112,10 @@ class WellbeingWidget extends NWidget {
     }
 
     _refresh() {
-        const cli = GLib.build_filenamev([GLib.get_home_dir(), 'fusion-os', 'app', 'fusion_cli.py']);
+        const cli = GLib.build_filenamev([GLib.get_home_dir(), 'dot-ui', 'app', 'dot_ui_cli.py']);
         if (!GLib.file_test(cli, GLib.FileTest.EXISTS)) {
             this._total.text = '--';
-            this._delta.text = 'NEEDS FUSION_OS';
+            this._delta.text = 'NEEDS DOT-UI';
             return;
         }
         let proc;
@@ -2446,6 +2457,10 @@ export default class NothingWidgetsExtension extends Extension {
             this._build();
         });
 
+        this._dbus = Gio.DBusExportedObject.wrapJSObject(DBUS_IFACE, this);
+        this._dbus.export(Gio.DBus.session, DBUS_PATH);
+        this._dbusOwner = Gio.bus_own_name_on_connection(Gio.DBus.session, DBUS_NAME, Gio.BusNameOwnerFlags.NONE, null, null);
+
         this._syncScheme();
         this._build();
 
@@ -2461,6 +2476,12 @@ export default class NothingWidgetsExtension extends Extension {
         this._tickId = 0;
         this._signals.forEach(([obj, id]) => obj.disconnect(id));
         this._signals = [];
+        this._dragFinish(true);
+        if (this._dbusOwner)
+            Gio.bus_unown_name(this._dbusOwner);
+        this._dbusOwner = 0;
+        this._dbus?.unexport();
+        this._dbus = null;
         this._monitor?.cancel();
         this._monitor = null;
         this._closeMenu();
@@ -2745,6 +2766,10 @@ export default class NothingWidgetsExtension extends Extension {
     _restack() {
         if (!this._box)
             return;
+        if (this._gdrag) {
+            global.window_group.set_child_above_sibling(this._box, null);
+            return;
+        }
         const wg = global.window_group;
         // GNOME 48+ moved this to global.compositor
         const actors = global.compositor?.get_window_actors?.() ?? global.get_window_actors?.() ?? [];
@@ -2966,13 +2991,7 @@ export default class NothingWidgetsExtension extends Extension {
             this._saveConfig();
             this._build();
         }, 'view-grid-symbolic');
-        menu.addAction('Widget Settings…', () => {
-            try {
-                Gio.AppInfo.launch_default_for_uri(fileUri(this._configPath), null);
-            } catch (e) {
-                spawn(['gnome-text-editor', this._configPath]);
-            }
-        }, 'preferences-system-symbolic');
+        menu.addAction('Widget Settings…', () => this._openSettings(), 'preferences-system-symbolic');
 
         menu.connect('open-state-changed', (_m, open) => {
             if (!open)
@@ -2995,6 +3014,165 @@ export default class NothingWidgetsExtension extends Extension {
         }
         this._menuManager = null;
         anchor?.destroy();
+    }
+
+    /** dot-ui > Widgets; the JSON file only if dot-ui is missing. */
+    _openSettings() {
+        if (GLib.file_test(DOTUI_APP, GLib.FileTest.EXISTS)) {
+            spawn(['env', 'DOTUI_PAGE=widgets', 'python3', DOTUI_APP]);
+            return;
+        }
+        try {
+            Gio.AppInfo.launch_default_for_uri(fileUri(this._configPath), null);
+        } catch (e) {
+            spawn(['gnome-text-editor', this._configPath]);
+        }
+    }
+
+    /* ---------- drag in from dot-ui (D-Bus) ---------- */
+
+    DragBegin(id) {
+        if (!WIDGET_CLASSES[id] || !this._box)
+            return false;
+        this._dragFinish(true);
+        let w;
+        try {
+            w = new WIDGET_CLASSES[id](this);
+        } catch (e) {
+            logError(e, `nothing-widgets: preview ${id}`);
+            return false;
+        }
+        w.actor.reactive = false;
+        try {
+            w.tick(GLib.DateTime.new_now_local());
+        } catch (e) {}
+        const ghost = new St.Widget({style_class: this._box.style_class, reactive: false, opacity: 0});
+        ghost.add_child(w.actor);
+        Main.uiGroup.add_child(ghost);
+        const [px, py] = global.get_pointer();
+        ghost.set_position(px - w.width / 2, py - w.height / 2);
+        ghost.set_pivot_point(0.5, 0.5);
+        ghost.scale_x = ghost.scale_y = 0.6;
+        ghost.ease({opacity: 235, scale_x: 1, scale_y: 1, duration: 180, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+
+        // the window the card came from fades, and the widgets come up above all windows,
+        // so you can see the whole desktop while you choose a spot
+        const src = global.display.focus_window;
+        const srcActor = src?.get_compositor_private() ?? null;
+        srcActor?.ease({opacity: 60, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        const d = {id, w, ghost, src, srcActor, started: Date.now(), sawDown: false, timer: 0};
+        this._gdrag = d;
+        this._restack();
+        d.timer = GLib.timeout_add(GLib.PRIORITY_HIGH, 16, () => {
+            const [x, y, mods] = global.get_pointer();
+            ghost.set_position(Math.round(x - w.width / 2), Math.round(y - w.height / 2));
+            if (mods & Clutter.ModifierType.BUTTON1_MASK)
+                d.sawDown = true;
+            else if (d.sawDown) {          // released: dot-ui will also say so, whichever comes first
+                d.timer = 0;
+                this._dragDrop();
+                return GLib.SOURCE_REMOVE;
+            }
+            if (Date.now() - d.started > 60000) {
+                d.timer = 0;
+                this._dragFinish(true);
+                return GLib.SOURCE_REMOVE;
+            }
+            return GLib.SOURCE_CONTINUE;
+        });
+        return true;
+    }
+
+    DragEnd(cancel) {
+        if (!this._gdrag)
+            return 'none';
+        if (cancel && !this._gdrag.dropped) {
+            this._dragFinish(true);
+            return 'cancelled';
+        }
+        return this._dragDrop();
+    }
+
+    _dragDrop() {
+        const d = this._gdrag;
+        if (!d)
+            return 'none';
+        if (d.dropped)
+            return 'placed';
+        const [px, py] = global.get_pointer();
+        // dropped back on the window it came from: nothing happens
+        let overSrc = false;
+        try {
+            const r = d.src?.get_frame_rect();
+            overSrc = r && px >= r.x && px < r.x + r.width && py >= r.y && py < r.y + r.height;
+        } catch (e) {}
+        if (overSrc) {
+            this._dragFinish(true);
+            return 'cancelled';
+        }
+        const mon = Main.layoutManager.primaryMonitor;
+        const W = d.w.width, H = d.w.height;
+        const clamp = (x, y) => [Math.max(mon.x, Math.min(x, mon.x + mon.width - W)), Math.max(mon.y, Math.min(y, mon.y + mon.height - H))];
+        let [x, y] = clamp(Math.round((px - W / 2) / 10) * 10, Math.round((py - H / 2) / 10) * 10);
+        // never land on top of another widget: take the nearest free spot
+        const others = this._units().filter(u => u.id !== d.id && !(u.widgets && u.widgets.length === 2 && u.widgets.some(m => m.id === d.id)))
+            .map(u => [u.actor.x, u.actor.y, u.width, u.height]);
+        const free = (cx, cy) => !others.some(r => cx < r[0] + r[2] + GAP && cx + W + GAP > r[0] && cy < r[1] + r[3] + GAP && cy + H + GAP > r[1]);
+        if (!free(x, y)) {
+            let best = null;
+            for (let r = 10; r <= 600 && !best; r += 10) {
+                for (const [dx, dy] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]]) {
+                    const [cx, cy] = clamp(x + dx, y + dy);
+                    if (free(cx, cy)) {
+                        best = [cx, cy];
+                        break;
+                    }
+                }
+            }
+            if (best)
+                [x, y] = best;
+        }
+        // a widget dragged in again leaves its stack
+        this.config.stacks = this.config.stacks.map(st => ({...st, ids: st.ids.filter(i => i !== d.id)}));
+        d.dropped = true;
+        if (d.timer)
+            GLib.source_remove(d.timer);
+        d.timer = 0;
+        this.config.widgets[d.id] = true;
+        this.config.positions[d.id] = [x, y];
+        this._saveConfig();
+        d.ghost.ease({x, y, opacity: 255, duration: 140, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 150, () => {
+            this._dragFinish(false);
+            this._build();
+            this._dbus?.emit_signal('Changed', null);
+            return GLib.SOURCE_REMOVE;
+        });
+        return 'placed';
+    }
+
+    /** Ends the drag; fade=true makes the ghost shrink away (cancelled). */
+    _dragFinish(fade) {
+        const d = this._gdrag;
+        if (!d)
+            return;
+        this._gdrag = null;
+        if (d.timer)
+            GLib.source_remove(d.timer);
+        try {
+            d.srcActor?.ease({opacity: 255, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
+        } catch (e) {}       // the window may be gone
+        const kill = () => {
+            try {
+                d.w.destroy();
+            } catch (e) {}
+            d.ghost.destroy();
+        };
+        if (fade)
+            d.ghost.ease({opacity: 0, scale_x: 0.6, scale_y: 0.6, duration: 160, mode: Clutter.AnimationMode.EASE_IN_QUAD, onStopped: kill});
+        else
+            kill();
+        this._restack();
     }
 
     _setLayout(id, layout) {

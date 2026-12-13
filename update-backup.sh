@@ -30,37 +30,47 @@ for v in 3.0 4.0; do
 done
 
 echo "[GNOME Shell extensions]"
-for e in nothing-widgets@local nothing-display@local fusion-os@local quick-pages@local cartouche@dabane-ghassan.github.io user-theme@gnome-shell-extensions.gcampax.github.com; do
+for e in nothing-widgets@local nothing-display@local dot-ui@local quick-pages@local cartouche@dabane-ghassan.github.io user-theme@gnome-shell-extensions.gcampax.github.com; do
     copy .local/share/gnome-shell/extensions/$e   extensions/$e
 done
 find "$N/extensions" -name '__pycache__' -prune -exec rm -rf {} +
 
 echo "[widget / display / GPU settings, glyphs]"
 copy .config/nothing-widgets/config.json          config/nothing-widgets/config.json
+# the package never carries where you live: no city, no auto-location, no personal glyph choice
+python3 - "$N/config/nothing-widgets/config.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+c = json.load(open(p))
+c.update(city='', weatherAutoLocation=False, glyph='')
+import re
+c['_help'] = re.sub(r'city: e\.g\. "[^"]*"', 'city: e.g. "London"', c.get('_help', ''))
+json.dump(c, open(p, 'w'), indent=2)
+PY
 copy .config/nothing-widgets/display.json         config/nothing-widgets/display.json
 copy .config/nothing-widgets/glyphs               config/nothing-widgets/glyphs
 # glyphs of copyrighted characters stay on this computer, never in the package
 rm -f "$N/config/nothing-widgets/glyphs/"{deadpool,shrek,spiderman,pacman-1,discord-spinner,steam-big-pic}.json
-copy .config/fusion-os/gpu.json                   config/fusion-os/gpu.json
+copy .config/dot-ui/gpu.json                   config/dot-ui/gpu.json
 
 echo "[wallpapers]"
 copy .local/share/backgrounds                     backgrounds
 
-echo "[FUSION_OS suite: Storage / Wellbeing / GPU backend + UI]"
-mkdir -p "$N/fusion-os"
-for d in app README.md reference plymouth plymouth-mac boot dev; do copy fusion-os/$d fusion-os/$d; done
-find "$N/fusion-os" -name '__pycache__' -prune -exec rm -rf {} +
-copy .local/share/applications/os.fusion.Suite.desktop applications/os.fusion.Suite.desktop
+echo "[DOT-UI suite: Storage / Wellbeing / GPU backend + UI]"
+mkdir -p "$N/dot-ui"
+for d in app README.md reference plymouth plymouth-mac boot dev; do copy dot-ui/$d dot-ui/$d; done
+find "$N/dot-ui" -name '__pycache__' -prune -exec rm -rf {} +
+copy .local/share/applications/org.dotui.Suite.desktop applications/org.dotui.Suite.desktop
 # Cartouche (Dynamic Island) command + launcher + icon
 copy .local/bin/cartouche                                         cartouche/cartouche
 copy .local/share/applications/io.github.dabane_ghassan.Cartouche.desktop  cartouche/io.github.dabane_ghassan.Cartouche.desktop
 copy .local/share/icons/hicolor/scalable/apps/io.github.dabane_ghassan.Cartouche.svg  cartouche/io.github.dabane_ghassan.Cartouche.svg
 
 echo "[personal data: Wellbeing history + limits (restored only with --with-data)]"
-if [ -f "$H/.local/share/fusion-os/wellbeing.db" ]; then
+if [ -f "$H/.local/share/dot-ui/wellbeing.db" ]; then
     mkdir -p "$N/data"
     python3 -c "import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d)" \
-        "$H/.local/share/fusion-os/wellbeing.db" "$N/data/wellbeing.db" && echo "  + wellbeing.db (consistent snapshot)"
+        "$H/.local/share/dot-ui/wellbeing.db" "$N/data/wellbeing.db" && echo "  + wellbeing.db (consistent snapshot)"
 fi
 
 echo "[GNOME settings (dconf)]"
@@ -100,7 +110,7 @@ print('  + VS Code:', tweaks or 'none')
 PY
 
 # replace this computer's home folder with a placeholder: the package never carries a username
-for f in config/nothing-widgets/config.json applications/os.fusion.Suite.desktop cartouche/io.github.dabane_ghassan.Cartouche.desktop; do
+for f in config/nothing-widgets/config.json applications/org.dotui.Suite.desktop cartouche/io.github.dabane_ghassan.Cartouche.desktop; do
     [ -f "$N/$f" ] && sed -i "s#$H#/home/USER#g" "$N/$f"
 done
 echo /home/USER > "$N/SOURCE_HOME"
