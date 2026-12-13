@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=DOT-UI
+Description=DOT-UI cinematic boot: official Ubuntu logo, Glyph rings, dot-matrix loader
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/dot-ui
+ScriptFile=/usr/share/plymouth/themes/dot-ui/dot-ui.script

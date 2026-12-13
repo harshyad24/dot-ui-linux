@@ -1,5 +1,5 @@
 #!/bin/bash
-# Nothing × macOS desktop + FUSION_OS — one-command restore for Ubuntu (GNOME).
+# Nothing × macOS desktop + DOT-UI — one-command restore for Ubuntu (GNOME).
 #
 #   ./install.sh               install everything for the current user
 #   ./install.sh --dry-run     show what would happen, change nothing
@@ -55,26 +55,26 @@ MAP=(
   "extensions/nothing-display@local     .local/share/gnome-shell/extensions/nothing-display@local"
   "extensions/quick-pages@local         .local/share/gnome-shell/extensions/quick-pages@local"
   "extensions/cartouche@dabane-ghassan.github.io  .local/share/gnome-shell/extensions/cartouche@dabane-ghassan.github.io"
-  "extensions/fusion-os@local           .local/share/gnome-shell/extensions/fusion-os@local"
+  "extensions/dot-ui@local           .local/share/gnome-shell/extensions/dot-ui@local"
   "extensions/user-theme@gnome-shell-extensions.gcampax.github.com  .local/share/gnome-shell/extensions/user-theme@gnome-shell-extensions.gcampax.github.com"
   "config/nothing-widgets/config.json   .config/nothing-widgets/config.json"
   "config/nothing-widgets/display.json  .config/nothing-widgets/display.json"
   "config/nothing-widgets/glyphs        .config/nothing-widgets/glyphs"
-  "config/fusion-os/gpu.json            .config/fusion-os/gpu.json"
+  "config/dot-ui/gpu.json            .config/dot-ui/gpu.json"
   "backgrounds                          .local/share/backgrounds"
-  "fusion-os/app                        fusion-os/app"
-  "fusion-os/README.md                  fusion-os/README.md"
-  "fusion-os/reference                  fusion-os/reference"
-  "fusion-os/plymouth                   fusion-os/plymouth"
-  "fusion-os/plymouth-mac               fusion-os/plymouth-mac"
-  "fusion-os/boot                       fusion-os/boot"
-  "applications/os.fusion.Suite.desktop .local/share/applications/os.fusion.Suite.desktop"
+  "dot-ui/app                        dot-ui/app"
+  "dot-ui/README.md                  dot-ui/README.md"
+  "dot-ui/reference                  dot-ui/reference"
+  "dot-ui/plymouth                   dot-ui/plymouth"
+  "dot-ui/plymouth-mac               dot-ui/plymouth-mac"
+  "dot-ui/boot                       dot-ui/boot"
+  "applications/org.dotui.Suite.desktop .local/share/applications/org.dotui.Suite.desktop"
   "cartouche/cartouche                  .local/bin/cartouche"
   "cartouche/io.github.dabane_ghassan.Cartouche.desktop  .local/share/applications/io.github.dabane_ghassan.Cartouche.desktop"
   "cartouche/io.github.dabane_ghassan.Cartouche.svg      .local/share/icons/hicolor/scalable/apps/io.github.dabane_ghassan.Cartouche.svg"
 )
 # files that contain the old home folder path
-REWRITE=(".config/nothing-widgets/config.json" ".local/share/applications/os.fusion.Suite.desktop" ".local/share/applications/io.github.dabane_ghassan.Cartouche.desktop")
+REWRITE=(".config/nothing-widgets/config.json" ".local/share/applications/org.dotui.Suite.desktop" ".local/share/applications/io.github.dabane_ghassan.Cartouche.desktop")
 # dconf files and where they load
 DCONF=(
   "desktop-interface.ini  /org/gnome/desktop/interface/"
@@ -82,7 +82,7 @@ DCONF=(
   "mutter.ini             /org/gnome/mutter/"
   "shell-extensions.ini   /org/gnome/shell/extensions/"
 )
-EXT_UUIDS=(nothing-widgets@local nothing-display@local fusion-os@local quick-pages@local cartouche@dabane-ghassan.github.io user-theme@gnome-shell-extensions.gcampax.github.com)
+EXT_UUIDS=(nothing-widgets@local nothing-display@local dot-ui@local quick-pages@local cartouche@dabane-ghassan.github.io user-theme@gnome-shell-extensions.gcampax.github.com)
 
 dconf_keys_match() {  # ini, dconf path -> 0 if every key in ini equals the live value
     python3 - "$1" "$2" <<'PY'
@@ -131,7 +131,7 @@ if [ $CHECK = 1 ]; then
 fi
 
 # ------------------------------------------------------------------ preflight
-say "Nothing × macOS + FUSION_OS setup  (backup from $(cat "$F/BACKUP_DATE" 2>/dev/null | cut -c1-10))"
+say "Nothing × macOS + DOT-UI setup  (backup from $(cat "$F/BACKUP_DATE" 2>/dev/null | cut -c1-10))"
 [ $DRY = 1 ] && warn "dry run: nothing will be changed"
 
 if [ "$(id -u)" = 0 ]; then err "Run this as your normal user, not with sudo."; exit 1; fi
@@ -156,7 +156,7 @@ for p in python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1 zenity power-profiles-daem
     dpkg -s "$p" >/dev/null 2>&1 || missing+=("$p")
 done
 if [ ${#missing[@]} -gt 0 ]; then
-    warn "Missing packages (FUSION_OS details window / GPU tile / Glyph browse need them):"
+    warn "Missing packages (DOT-UI details window / GPU tile / Glyph browse need them):"
     warn "  sudo apt install ${missing[*]}"
     warn "Install them afterwards; everything else works without them."
 else ok "all needed Ubuntu packages are present"; fi
@@ -202,7 +202,7 @@ export XDG_DATA_DIRS="/usr/share/ubuntu:/usr/local/share:/usr/share"; unset GSET
 while read -r p; do [ -n "\$p" ] && rm -rf "\$HOME/\$p" && echo "removed ~/\$p"; done < "\$BK/created.txt"
 while read -r p; do [ -n "\$p" ] || continue; rm -rf "\$HOME/\$p"; mkdir -p "\$(dirname "\$HOME/\$p")"; cp -a "\$BK/files/\$p" "\$HOME/\$p"; done < "\$BK/saved.txt"
 echo "restored previous files"
-[ -f "\$BK/wellbeing.db.before" ] && cp -a "\$BK/wellbeing.db.before" "\$HOME/.local/share/fusion-os/wellbeing.db"
+[ -f "\$BK/wellbeing.db.before" ] && cp -a "\$BK/wellbeing.db.before" "\$HOME/.local/share/dot-ui/wellbeing.db"
 declare -A P=([desktop-interface.ini]=/org/gnome/desktop/interface/ [wm-preferences.ini]=/org/gnome/desktop/wm/preferences/ [mutter.ini]=/org/gnome/mutter/ [shell-extensions.ini]=/org/gnome/shell/extensions/)
 # only touch settings that were really saved: an empty or missing dump never resets anything
 for f in "\${!P[@]}"; do grep -q '=' "\$BK/dconf/\$f" 2>/dev/null || continue; dconf reset -f "\${P[\$f]}"; dconf load "\${P[\$f]}" < "\$BK/dconf/\$f"; done
@@ -215,7 +215,15 @@ fi
 ok "undo later with: ${BK/#$H/~}/restore.sh"
 
 # ------------------------------------------------------------------ files
-say "4/7 Installing themes, icons, fonts, extensions, widgets and FUSION_OS"
+say "4/7 Installing themes, icons, fonts, extensions, widgets and DOT-UI"
+# FUSION_OS was renamed dot-ui (13 Dec 2026): move an older install over, keeping its data
+if [ -d "$H/fusion-os" ] || [ -d "$H/.local/share/gnome-shell/extensions/fusion-os@local" ]; then
+    [ -d "$H/fusion-os" ] && [ ! -e "$H/dot-ui" ] && run mv "$H/fusion-os" "$H/dot-ui"
+    [ -d "$H/.local/share/fusion-os" ] && [ ! -e "$H/.local/share/dot-ui" ] && run mv "$H/.local/share/fusion-os" "$H/.local/share/dot-ui"
+    [ -d "$H/.config/fusion-os" ] && [ ! -e "$H/.config/dot-ui" ] && run mv "$H/.config/fusion-os" "$H/.config/dot-ui"
+    run rm -rf "$H/.local/share/gnome-shell/extensions/fusion-os@local" "$H/.local/share/applications/os.fusion.Suite.desktop"
+    ok "moved the old FUSION_OS install to dot-ui"
+fi
 for m in "${MAP[@]}"; do
     read -r src dst <<<"$m"
     run mkdir -p "$(dirname "$H/$dst")"
@@ -242,14 +250,14 @@ if v not in m['shell-version']:
 PY
     done
 fi
-run chmod +x "$H/fusion-os/app/fusion_os.py" "$H/fusion-os/app/fusion_cli.py"
+run chmod +x "$H/dot-ui/app/dot_ui.py" "$H/dot-ui/app/dot_ui_cli.py"
 if [ $DATA = 1 ] && [ -f "$F/data/wellbeing.db" ]; then
-    if [ -f "$H/.local/share/fusion-os/wellbeing.db" ]; then
-        run cp -a "$H/.local/share/fusion-os/wellbeing.db" "$BK/wellbeing.db.before"
+    if [ -f "$H/.local/share/dot-ui/wellbeing.db" ]; then
+        run cp -a "$H/.local/share/dot-ui/wellbeing.db" "$BK/wellbeing.db.before"
     fi
-    run mkdir -p "$H/.local/share/fusion-os"
-    run cp "$F/data/wellbeing.db" "$H/.local/share/fusion-os/wellbeing.db"
-    run chmod 600 "$H/.local/share/fusion-os/wellbeing.db"
+    run mkdir -p "$H/.local/share/dot-ui"
+    run cp "$F/data/wellbeing.db" "$H/.local/share/dot-ui/wellbeing.db"
+    run chmod 600 "$H/.local/share/dot-ui/wellbeing.db"
     ok "Wellbeing history and limits restored"
 fi
 run fc-cache -f "$H/.local/share/fonts" >/dev/null
@@ -300,6 +308,7 @@ if [ $SETTINGS = 1 ]; then
 import ast, re, sys
 cur = sys.argv[1]
 cur = [] if cur.startswith('@') else ast.literal_eval(cur)
+cur = [u for u in cur if u != 'fusion-os@local']   # renamed dot-ui@local
 want = re.search(r"enabled-extensions=(\[.*\])", open(sys.argv[2]).read())
 want = ast.literal_eval(want.group(1)) if want else []
 for u in want + sys.argv[3:]:

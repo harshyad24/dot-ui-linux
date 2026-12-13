@@ -28,7 +28,8 @@
     "weather": "horizontal",
     "wellbeing": "vertical",
     "performance": "vertical",
-    "battery": "detailed"
+    "battery": "detailed",
+    "clock-large": "horizontal"
   },
   "glyph": "",
   "glyphSize": "small",
@@ -39,10 +40,6 @@
       960,
       50
     ],
-    "glyph": [
-      410,
-      70
-    ],
     "media": [
       230,
       250
@@ -51,21 +48,25 @@
       50,
       70
     ],
-    "clock-digital": [
-      240,
-      430
+    "performance": [
+      420,
+      610
     ],
     "date": [
       420,
       430
     ],
+    "clock-digital": [
+      240,
+      430
+    ],
+    "glyph": [
+      400,
+      80
+    ],
     "wellbeing": [
       50,
       250
-    ],
-    "performance": [
-      420,
-      610
     ]
   },
   "stacks": [
