@@ -339,6 +339,22 @@ function chartSvg(type, grid) {
       s += '<circle cx="90" cy="85" r="36" fill="var(--card)"/>';
     return s + '</svg>';
   }
+  if (type === 'bar' || type === 'hbar') {          // horizontal bars, first row at the bottom, as Calc draws them
+    const LL = 64, n = body.length, slot = (H - B - T) / n, bh = slot * .7 / cols.length;
+    const x = v => LL + (W - LL - 6) * (v - min) / (max - min);
+    for (let v = min; v <= max + 1e-9; v += step)
+      s += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - B}" stroke="var(--line)"/><text x="${x(v)}" y="${H - 7}" font-size="8.5" text-anchor="middle" fill="var(--soft)">${Math.round(v * 10) / 10}</text>`;
+    body.forEach((r, i) => {
+      const top = H - B - slot * (i + 1);
+      cols.forEach((c, k) => {
+        const v = typeof r[c] === 'number' ? r[c] : 0;
+        s += `<rect x="${Math.min(x(v), x(0))}" y="${top + slot * .15 + bh * k}" width="${Math.abs(x(v) - x(0))}" height="${Math.max(1, bh - 1)}" rx="2" fill="${SERIES[k]}"/>`;
+      });
+      if (n <= 12)
+        s += `<text x="${LL - 4}" y="${top + slot / 2 + 3}" font-size="8.5" text-anchor="end" fill="var(--soft)">${esc(labels[i]).slice(0, 13)}</text>`;
+    });
+    return s + '</svg>';
+  }
   for (let v = min; v <= max + 1e-9; v += step) {
     s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 4}" y="${y(v) + 3}" font-size="8.5" text-anchor="end" fill="var(--soft)">${Math.round(v * 10) / 10}</text>`;
   }
