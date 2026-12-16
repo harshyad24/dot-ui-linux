@@ -46,7 +46,9 @@ async function run() {
     await snap('lumi-todo');
     await caption('Simple commands like timers run instantly, no model needed');
     await ask(T, 'timer 2 min', '05-lumi');
-    await sleep(3000);
+    await sleep(3200);
+    await caption('The timer keeps counting right on Lumi’s line');
+    await sleep(4000);
     await snap('lumi-timer');
     await glide(1250, 600, 600); await sleep(1500);
     await cut();

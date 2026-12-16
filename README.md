@@ -50,12 +50,13 @@ Notch, Lumi, Share and Devices settings.
 ![The DOT-UI app](Preview/Tour/04-dot-ui-app.gif)
 
 **5 · Lumi in the notch:** F5 loads GPT-OSS 20B onto the graphics card (the wait is cut). Then it answers a
-question, adds a to-do (watch the to-do widget), and starts a timer instantly without the model.
+question, adds a to-do (watch the to-do widget), and starts a timer instantly without the model; the
+countdown stays on Lumi's line.
 
 ![Lumi](Preview/Tour/05-lumi.gif)
 
 **6 · Writing Tools in Text Editor:** select text, click the pen, Proofread. Every fix is shown (tap one to
-undo it), then **Replace**. Proofread took 7–10 s on an RTX 2060.
+undo it), then **Replace**. Proofread took about 10 s on an RTX 2060.
 
 ![Writing Tools](Preview/Tour/06-writing-tools.gif)
 
@@ -127,6 +128,7 @@ cover: Suzanne Valadon, *Portrait of Erik Satie*. Both are public domain, from W
 * GPT-OSS 20B through llama.cpp. **F5** loads it, F5 again unloads it; it also unloads after 10 idle minutes,
   so it uses no memory when you aren't using it. Nothing is sent to the internet.
 * Lives in the notch. Type or talk (voice with Silero VAD + Parakeet, on the CPU).
+* A running timer counts down on Lumi's line while Lumi is awake (it covers the notch), and "Time's up!" shows there too.
 * Instant commands without the model: open/close apps, volume, timers, Wi-Fi, Bluetooth, night light,
   dark mode, brightness, Do Not Disturb, lock.
 * Knows what your widgets show (weather, battery, to-do…) and can add to the to-do list.

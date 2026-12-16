@@ -2,7 +2,7 @@
 06b1d609d24d98339ced1331cef352d87a2798393f1a9ac23c520a1f53d86069  ./app-tweaks.json
 4f43dbcf759388577922720bdb95af5fdbb25dba6f374f9436381ead4896037e  ./backgrounds/nothing-dots-light.svg
 5ce76af0c311d4d1af714f6a201d602641a1209e4247a40ec5668aff89e829d0  ./backgrounds/nothing-dots.svg
-ed9beb7216a748eeeef68d32aba1eeab018b8d35481b7dc98ddb633494041cc1  ./BACKUP_DATE
+160a0b3a1065b44cac99a663055ddf67929924850bcdf16d3a0ce4cb903236ac  ./BACKUP_DATE
 14f918170f2dbe4768ccb862cd7e84a46b403fcd591af73c3cc55687caca9de7  ./bin/dotui-notch
 f65b3911c893d331da2531f9cd1a24edc06e3def274aa2c14deeb35a39ab81c3  ./config/dot-ui/ghost.json
 35f09d812bc6ee9e18eadbdb7c5d1e4e43b4e37b2dc80f30f8030a3ce6e5d062  ./config/dot-ui/gpu.json
@@ -101,7 +101,7 @@ bf3e88aca1c5da7bd7b969d488f0a821432148900a2a62d63765c8f9be33a1e4  ./dot-ui/dev/d
 6f8dfebadf5258eea288398721cb543c4ac973543e4aabc607bfcd030ff328fa  ./dot-ui/dev/demo/probe.js
 9f85ff0e82af749729154b6c97fb92ee98e9f63c69bc1d72d92fba56a96be834  ./dot-ui/dev/demo/README.md
 8f51a13d34d89af7fbbfb1dbf16d9b34f72026e428523a162da6ce18d56ac415  ./dot-ui/dev/demo/tour/a-desktop.js
-194550254df974925c662132a7056bedb160776e3e7d3b57c79e47eeb3c0754b  ./dot-ui/dev/demo/tour/b-lumi.js
+2edb55d052ebcf306a705c88ba6ef7e107ffe5f784f7f56e14337b9704402460  ./dot-ui/dev/demo/tour/b-lumi.js
 e59b6e6de71d139172deead01469293c505936b72a5ebbe2ac2751a889814894  ./dot-ui/dev/demo/tour/c-office.js
 de7538c8c9d22d54b918a481a0f8758df6d0bcf6b1aac4914f226846783aa56e  ./dot-ui/dev/demo/tour/lib.js
 767cedf01b0f389294a65ee0f483652c271c5814923b2ab0ba5912d69d82d9a7  ./dot-ui/dev/demo/tour/make-media.py
@@ -365,7 +365,7 @@ b9f43ecc162bd5ef25693e8a3d36755c7d9fbd6ee3e2ab6a81a4f62f712ea958  ./extensions/d
 9f56d76fd0cb7a62d85b01b4c78c4f6a0dcafb4124ca86e870af1ab0fd079603  ./extensions/dot-ui@local/extension.js
 6ea52daaad4132f6bb26cc4acf3d219f87431a62224950b8526071f0ee006075  ./extensions/dot-ui@local/ghostact.js
 c255909164aa0d665fc27a566b8ae20b95b8cbcac484ad6b1e079bb158b7bb27  ./extensions/dot-ui@local/ghostface.js
-b43f26759bf664ab8ec115eb44ceaab98a927c906cfdd729fab023f0f9cfb4ef  ./extensions/dot-ui@local/ghost.js
+1894a4f8b221371dc85b57f4b3ada86ac00b196b791a46ce55ac011fbb2aa657  ./extensions/dot-ui@local/ghost.js
 4268c9d1e7b2f8e04aecac18f56bfd450e16131c9fc0f1b185c88d6749b22237  ./extensions/dot-ui@local/ghostmedia.js
 1eb96f98e4dca32089ccdc79df2578bce9c0410d9d67840c498a44d8e8039787  ./extensions/dot-ui@local/ghostskills.js
 f91a56c69bb70208c5e199a4f47ce5545d5db37cc81ecb508b7ef9542bc3dac7  ./extensions/dot-ui@local/gpu.js
