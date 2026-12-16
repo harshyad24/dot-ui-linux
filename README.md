@@ -22,42 +22,94 @@ so it should also work on Fedora, Arch, Debian and others (untested there; see *
 
 ## Preview
 
-**Lumi for LibreOffice** (17 Dec 2026): the chat on a Writer document, dark and light, with a table and an
-illustrative chart in the draft.
+### Full tour (17 Dec 2026)
 
-![Lumi for LibreOffice: dark, light, and a draft with a chart](Preview/Lumi%20for%20LibreOffice.png)
+Every clip below is a GIF, so it plays right here. The whole tour as one video (1280×720):
+**[Preview/Tour/dot-ui-tour.mp4](Preview/Tour/dot-ui-tour.mp4)**. Long waits for the AI were cut out; the
+note under each clip says how long they really took.
 
-The full demo below was recorded on 12 Dec 2026, before the dot-ui notch replaced the old Dynamic Island
-(Cartouche, now removed). Items 1–3 show the old island; the notch does the same jobs.
+**1 · Desktop and widgets:** dot-matrix clock, date, weather, to-do, Screen time, music, a smart stack
+(scroll to turn it), the battery card (click for the last 24 hours).
 
-![Full demo: music and a timer in the Dynamic Island, a smart stack, the battery card, paged Quick Settings, light and dark](Preview/Full%20Demo.gif)
+![Desktop and widgets](Preview/Tour/01-desktop.gif)
 
-🎬 Full-quality video (1080p, 79 s): **[Preview/Full Demo.mp4](Preview/Full%20Demo.mp4)**. In order:
+**2 · The notch:** the clock lives in it, music peeks out when a track starts. Hover it for the Nook (notes,
+to-do, camera mirror) and its tabs: music, calendar, focus, clipboard, a small terminal, the file tray.
+Timers sit in the closed notch.
 
-1. Music in the Dynamic Island: hover the top bar for the controls, next track, pause and play.
-2. A timer and stopwatch: +1:00 and laps.
-3. A pop-up dropping just below the top bar.
-4. A smart stack turning as you scroll (battery ↔ weather).
-5. The battery card switching between its 40 dots and the last 24 hours.
-6. Paged Quick Settings with the DOT-UI tiles (Storage, Wellbeing, GPU).
-7. Light ↔ dark, with every widget following.
+![The notch](Preview/Tour/02-notch.gif)
+
+**3 · Quick Settings and light mode:** paged Quick Settings with the dot-ui tiles (Lumi, GPU, Storage,
+Wellbeing…), then light ↔ dark with everything following.
+
+![Quick Settings and light mode](Preview/Tour/03-quick-settings.gif)
+
+**4 · The DOT-UI app:** Storage, Wellbeing, GPU, Widgets (drag a widget straight onto the desktop),
+Notch, Lumi, Share and Devices settings.
+
+![The DOT-UI app](Preview/Tour/04-dot-ui-app.gif)
+
+**5 · Lumi in the notch:** F5 loads GPT-OSS 20B onto the graphics card (the wait is cut). Then it answers a
+question, adds a to-do (watch the to-do widget), and starts a timer instantly without the model.
+
+![Lumi](Preview/Tour/05-lumi.gif)
+
+**6 · Writing Tools in Text Editor:** select text, click the pen, Proofread. Every fix is shown (tap one to
+undo it), then **Replace**. Proofread took 7–10 s on an RTX 2060.
+
+![Writing Tools](Preview/Tour/06-writing-tools.gif)
+
+**7 · Lumi for LibreOffice · Calc:** the button on the sheet opens a chat. Ask for a sheet in plain words;
+you get a preview (table, formulas, chart) and nothing changes until **Insert**. The bakery is made up
+for the demo.
+
+![Lumi in Calc](Preview/Tour/07-calc.gif)
+
+**8 · Lumi for LibreOffice · Writer:** a report in four steps: the text (with a table and a chart) →
+Expand one section → a picture plan → FLUX draws the picture on the same GPU (minutes, cut) → assembled
+into the document. Then the pen on a selection in Writer.
+
+![Lumi in Writer](Preview/Tour/08-writer.gif)
+
+<details>
+<summary>Screenshots</summary>
+
+| | |
+|---|---|
+| ![Desktop and widgets](Preview/Tour/shots/01%20Desktop%20and%20widgets.jpg)<br><sub>Desktop and widgets</sub> | ![Notch - the Nook](Preview/Tour/shots/02%20Notch%20-%20the%20Nook.jpg)<br><sub>Notch - the Nook</sub> |
+| ![Notch - terminal tab](Preview/Tour/shots/03%20Notch%20-%20terminal%20tab.jpg)<br><sub>Notch - terminal tab</sub> | ![Quick Settings](Preview/Tour/shots/04%20Quick%20Settings.jpg)<br><sub>Quick Settings</sub> |
+| ![Light mode](Preview/Tour/shots/05%20Light%20mode.jpg)<br><sub>Light mode</sub> | ![DOT-UI - Widgets](Preview/Tour/shots/06%20DOT-UI%20-%20Widgets.jpg)<br><sub>DOT-UI - Widgets</sub> |
+| ![DOT-UI - Lumi settings](Preview/Tour/shots/07%20DOT-UI%20-%20Lumi%20settings.jpg)<br><sub>DOT-UI - Lumi settings</sub> | ![Lumi answers in the notch](Preview/Tour/shots/08%20Lumi%20answers%20in%20the%20notch.jpg)<br><sub>Lumi answers in the notch</sub> |
+| ![Writing Tools - Proofread](Preview/Tour/shots/09%20Writing%20Tools%20-%20Proofread.jpg)<br><sub>Writing Tools - Proofread</sub> | ![Lumi in Calc - preview](Preview/Tour/shots/10%20Lumi%20in%20Calc%20-%20preview.jpg)<br><sub>Lumi in Calc - preview</sub> |
+| ![Lumi in Calc - inserted](Preview/Tour/shots/11%20Lumi%20in%20Calc%20-%20inserted.jpg)<br><sub>Lumi in Calc - inserted</sub> | ![Lumi in Writer - draft](Preview/Tour/shots/12%20Lumi%20in%20Writer%20-%20draft.jpg)<br><sub>Lumi in Writer - draft</sub> |
+| ![Lumi in Writer - FLUX picture](Preview/Tour/shots/13%20Lumi%20in%20Writer%20-%20FLUX%20picture.jpg)<br><sub>Lumi in Writer - FLUX picture</sub> | ![Lumi in Writer - finished report](Preview/Tour/shots/14%20Lumi%20in%20Writer%20-%20finished%20report.jpg)<br><sub>Lumi in Writer - finished report</sub> |
+| ![Writing Tools pen in Writer](Preview/Tour/shots/15%20Writing%20Tools%20pen%20in%20Writer.jpg)<br><sub>Writing Tools pen in Writer</sub> |  |
+</details>
+
+<details>
+<summary>Earlier demos (12 Dec and 5 Dec 2026, before the notch)</summary>
+
+These show the old Dynamic Island (Cartouche, now removed); the notch does the same jobs.
+
+![Full demo, 12 Dec](Preview/Full%20Demo.gif)
+
+Video: **[Preview/Full Demo.mp4](Preview/Full%20Demo.mp4)**.
 
 | Dark | Light |
 |---|---|
 | ![Dark mode](Preview/Dark%20mode.png) | ![Light mode](Preview/Light%20mode.png) |
 
-<details>
-<summary>First demo (v1)</summary>
-
 ![v1 demo: widgets, paged Quick Settings and the switch between light and dark](Preview/Main%20Menu.gif)
 
 Video: **[Preview/Main Menu.webm](Preview/Main%20Menu.webm)**.
+
+![Lumi for LibreOffice: dark, light, and a draft with a chart](Preview/Lumi%20for%20LibreOffice.png)
 </details>
 
-<sub>The full demo was recorded with the scripted run in `files/dot-ui/dev/demo`: the real extensions
-in a headless GNOME Shell, driven by a virtual mouse. Music: Satie, *Gymnopédies* No. 1 and 2, played
-by Michael Laucke; cover: Suzanne Valadon, *Portrait of Erik Satie*. Both are public domain, from
-Wikimedia Commons.</sub>
+<sub>Recorded with the scripted runs in `files/dot-ui/dev/demo/tour`: the real extensions and the real
+models in a headless GNOME Shell, driven by a virtual mouse and keyboard, with neutral demo data (no
+personal files, names or networks). Music: Satie, *Gymnopédies* No. 1 and 2, played by Michael Laucke;
+cover: Suzanne Valadon, *Portrait of Erik Satie*. Both are public domain, from Wikimedia Commons.</sub>
 
 `Preview/` is just for looking. The installer ignores it.
 
@@ -100,6 +152,9 @@ Wikimedia Commons.</sub>
   kept, ‹ › to go back) → **assemble** into the open file or a new one, with an optional .docx/.pptx/PDF copy.
 * Writer drafts can have real tables and charts. Made-up numbers are labelled *illustrative*; Lumi is told
   never to invent statistics or cite studies.
+* Calc charts show what you asked for: "a chart of revenue" charts the labels and the Revenue column only, the
+  preview works out simple formulas (=B2*C2, SUM…) so it matches the real chart, and written columns are
+  widened to fit.
 * Follow-up messages revise the draft on screen instead of starting a new one.
 * Writing tools on each section and on text selected in the document (Expand, Improve, Shorter, Grammar,
   Tone): a preview first, then **Replace**.
@@ -519,6 +574,20 @@ git add -A && git commit -m "Update" && git push
 | GRUB menu still appears | It shows once after a failed boot, on purpose. Otherwise run `sudo ~/dot-ui/boot/fast-boot.sh` again after big updates. |
 
 `AUDIT.md` lists every customisation and its exact location.
+
+---
+
+## Future scope
+
+Planned next, not in this version:
+
+* **Picture editing that works locally.** Edit a photo by describing the change ("remove the background",
+  "make it evening", "fix the colours") with FLUX Kontext on your own graphics card, with a before/after
+  preview and the original always kept. The first try was taken out because it was not reliable enough.
+* **Faster, lighter AI.** Smaller models for quick jobs (proofreading, short answers) so the 20B model is only
+  loaded for long writing; keeping the model warm between steps instead of reloading; fewer round trips
+  for Writer and Impress drafts; smarter GPU sharing between GPT-OSS and FLUX on 6 GB cards.
+* **Automatic formatting in LibreOffice:** headings, lists and tables tidied for you as Lumi writes.
 
 ---
 

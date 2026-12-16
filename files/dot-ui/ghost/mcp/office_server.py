@@ -355,6 +355,12 @@ def calc_write(start, rows, sheet='', doc=''):
                     cell.String = s
             n += 1
     end = f'{_col(a.StartColumn + max(len(r) for r in rows) - 1)}{a.StartRow + len(rows)}' if rows else start
+    if rows:
+        try:                                         # wide enough to read every value (names were cut off)
+            sh.getCellRangeByPosition(a.StartColumn, a.StartRow, a.StartColumn + max(len(r) for r in rows) - 1,
+                                      a.StartRow + len(rows) - 1).Columns.OptimalWidth = True
+        except Exception:
+            pass
     return f'Wrote {n} cells ({start.upper()}:{end}) in sheet "{sh.Name}". Ctrl+Z undoes it.'
 
 

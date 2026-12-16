@@ -130,6 +130,92 @@ def label(tool, a):
     return tool
 
 
+def _colname(c):
+    s = ''
+    c += 1
+    while c:
+        c, r = divmod(c - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def _staged_cells(staged):
+    cells = {}
+    for op in staged:
+        if op['tool'] != 'calc_write':
+            continue
+        st = _cell(str(op['args'].get('start', 'A1')))
+        if not st:
+            continue
+        for dy, row in enumerate(op['args'].get('rows') or []):
+            for dx, v in enumerate(row if isinstance(row, list) else [row]):
+                cells[(st[0] + dx, st[1] + dy)] = v
+    return cells
+
+
+def _formula(f, staged, depth=0):
+    """The value of a staged formula like =B2*C2, =SUM(D2:D7) or =(B2-C2)/2, for the preview; None when unsure."""
+    if depth > 6:
+        return None
+    cells = _staged_cells(staged)
+
+    def val(ref):
+        v = cells.get(_cell(ref))
+        if isinstance(v, str) and v.startswith('='):
+            v = _formula(v, staged, depth + 1)
+        elif isinstance(v, str) and re.fullmatch(r'-?\d+(?:\.\d+)?', v.strip()):
+            v = float(v)
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise ValueError(ref)
+        return float(v)
+
+    def agg(m):
+        (c0, r0), (c1, r1) = _rng(m.group(2))
+        vs = []
+        for x in range(c0, c1 + 1):
+            for y in range(r0, r1 + 1):
+                try:
+                    vs.append(val(f'{_colname(x)}{y + 1}'))
+                except ValueError:
+                    pass
+        if not vs:
+            raise ValueError(m.group(0))
+        return repr({'SUM': sum(vs), 'AVERAGE': sum(vs) / len(vs), 'MIN': min(vs), 'MAX': max(vs)}[m.group(1).upper()])
+    try:
+        e = re.sub(r'(?i)\b(SUM|AVERAGE|MIN|MAX)\(\s*(\$?[A-Z]{1,3}\$?\d+:\$?[A-Z]{1,3}\$?\d+)\s*\)', agg, f[1:])
+        e = re.sub(r'\$?\b([A-Za-z]{1,3})\$?(\d+)\b', lambda m: repr(val(m.group(1) + m.group(2))), e)
+        import ast
+        tree = ast.parse(e, mode='eval')
+        ok = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.USub, ast.UAdd)
+        if not all(isinstance(n, ok) for n in ast.walk(tree)):
+            return None
+        v = eval(compile(tree, '<formula>', 'eval'), {'__builtins__': {}})
+        return round(v, 6) if isinstance(v, (int, float)) else None
+    except Exception:
+        return None
+
+
+def _narrow_chart(a, staged, ask):
+    """'a bar chart of revenue' charts the label column + Revenue, not every column of the table."""
+    rr = _rng(a.get('range', ''))
+    if not rr or ',' in str(a.get('range', '')):
+        return a
+    m = re.search(r'(?i)\b(chart|graph|plot)\b(.*)', ask or '')
+    if not m:
+        return a
+    tail = m.group(2).lower()
+    (c0, r0), (c1, r1) = rr
+    if c1 - c0 < 2:
+        return a
+    cells = _staged_cells(staged)
+    heads = {x: str(cells.get((x, r0), '')).strip() for x in range(c0, c1 + 1)}
+    want = [x for x in range(c0 + 1, c1 + 1) if heads[x] and re.search(r'\b' + re.escape(heads[x].lower()) + r'\b', tail)]
+    if not want or len(want) == c1 - c0:
+        return a
+    parts = [f'{_colname(c0)}{r0 + 1}:{_colname(c0)}{r1 + 1}'] + [f'{_colname(x)}{r0 + 1}:{_colname(x)}{r1 + 1}' for x in want]
+    return {**a, 'range': ','.join(parts)}
+
+
 def chart_data(staged, a, doc):
     """The numbers a staged chart will show: the sheet as it is, with the staged writes laid over it.
     Several ranges ("A1:A7,F1:F7") are put side by side, as LibreOffice does."""
@@ -163,7 +249,7 @@ def chart_data(staged, a, doc):
                 x, y = st[0] + dx - c0, st[1] + dy - r0
                 if 0 <= y < len(grid) and 0 <= x < len(grid[0]):
                     if isinstance(v, str) and v.startswith('='):
-                        v = None                  # a formula: its result is only known once it is in the sheet
+                        v = _formula(v, staged)   # simple arithmetic and SUM/AVERAGE are worked out; others wait for the sheet
                     elif isinstance(v, str) and re.fullmatch(r'-?\d+(?:\.\d+)?', v.strip()):
                         v = float(v)
                     grid[y][x] = v
@@ -493,6 +579,8 @@ def chat(rid, app, doc, text, history, draft=None):
     if staged:
         for op in staged:
             if op['tool'] == 'calc_chart':
+                op['args'] = _narrow_chart(op['args'], staged, text)
+                op['label'] = label('calc_chart', op['args'])
                 op['data'] = chart_data(staged, op['args'], doc)
         out(rid, 'proposal', ops=staged, text=said or 'Here is the preview.')
     out(rid, 'done', text=said if not staged else '')

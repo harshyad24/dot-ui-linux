@@ -17,6 +17,8 @@ cp -a ~/.config/nothing-widgets/. $T/config/nothing-widgets/ 2>/dev/null
 cp -a ~/.config/dot-ui/. $T/config/dot-ui/ 2>/dev/null
 # public video: the photo widget shows Ubuntu's stock wallpapers, never your own pictures
 python3 -c "import json,sys;p=sys.argv[1];c=json.load(open(p));c['photo']='/usr/share/backgrounds';json.dump(c,open(p,'w'),indent=2)" $T/config/nothing-widgets/config.json
+# DEMO_PREP=script: neutral data for a public film, written into this private copy only
+[ -n "${DEMO_PREP:-}" ] && python3 "$DEMO_PREP" "$T"
 mkdir -p $T/data/applications; cp -a ~/.local/share/applications/. $T/data/applications/ 2>/dev/null
 ln -s ~/.local/share/fonts $T/data/fonts 2>/dev/null
 mkdir -p $T/config/wireplumber/wireplumber.conf.d; cp ~/dot-ui/dev/demo/wireplumber/*.conf $T/config/wireplumber/wireplumber.conf.d/
