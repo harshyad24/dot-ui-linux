@@ -253,7 +253,48 @@ class GhostToggle extends QuickMenuToggle {
     }
 
     _idleText() {
+        // while Lumi is awake it covers the notch, so a running notch timer is shown on Lumi's own line
+        const t = notch()?.timers;
+        const left = t?.timer ? t.timerLeft() : 0;
+        if (left > 0)
+            return `Timer ${this._fmt(left)}${t.timer.paused !== null ? ' (paused)' : ''} · click me to ask`;
         return 'Click me to ask · F5 to sleep';
+    }
+
+    _isIdleLine() {
+        const t = this._v.text.text;
+        return t === 'Click me to ask · F5 to sleep' || /^Timer .* · click me to ask$/.test(t);
+    }
+
+    // follow the notch's timer while awake: the countdown ticks on the idle line, and "Time's up" shows here
+    // (the notch's own pop-up is hidden behind Lumi)
+    _hookTimers() {
+        const T = notch()?.timers;
+        if (!T || this._timersHooked === T)
+            return;
+        this._unhookTimers();
+        this._timersHooked = T;
+        this._timerSigs = [
+            T.connect('tick', () => {
+                if (this._state === 'awake' && !this._busy && !this._modal && this._isIdleLine())
+                    this._say(this._idleText());
+            }),
+            T.connect('done', (_t, e) => {
+                if (this._state !== 'awake' || e?.kind !== 'timer' || this._busy)
+                    return;
+                setMood('surprised');           // the notch plays the chime
+                this._showBody(null);
+                this._say(`Time's up! · ${this._fmt(e.total)} timer`);
+                this._afterReply(6000);
+            }),
+        ];
+    }
+
+    _unhookTimers() {
+        if (this._timersHooked)
+            this._timerSigs.forEach(id => this._timersHooked.disconnect(id));
+        this._timersHooked = null;
+        this._timerSigs = [];
     }
 
     _showBody(text, big = null) {
@@ -1062,7 +1103,8 @@ class GhostToggle extends QuickMenuToggle {
             setMood(this._conf.input === 'voice' ? 'listening' : 'idle');
             if (delayMs > 3000 || !this._v.scroll.visible)
                 this._showBody(null);
-            this._say(this._conf.input === 'voice' ? 'Listening…  say “open Brave”' : 'Click me to ask · F5 to sleep');
+            this._say(this._conf.input === 'voice' ? 'Listening…  say “open Brave”' : this._idleText());
+            this._hookTimers();
             this._listen(true);
             return GLib.SOURCE_REMOVE;
         });
@@ -1386,6 +1428,7 @@ class GhostToggle extends QuickMenuToggle {
         if (N) {
             // one timer for the whole desktop: it lives in the notch (and keeps going when Ghost sleeps)
             N.timers.startTimer(secs);
+            this._hookTimers();
             setMood('working');
             this._showBody(null);
             this._say(`Timer ${this._fmt(secs)} started · it's on the notch`);
@@ -1709,6 +1752,7 @@ class GhostToggle extends QuickMenuToggle {
 
     _teardown() {
         this._dead = true;
+        this._unhookTimers();
         this._wt?.destroy();
         this._office?.destroy();
         this._dbus?.unexport();
