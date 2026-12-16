@@ -1,6 +1,6 @@
 {
   "uuid": "dot-ui@local",
   "name": "DOT-UI",
-  "description": "DOT-UI suite in Quick Settings: Storage cleanup, per-app Wellbeing screen time with limits, NVIDIA PRIME GPU manager. Backend and data stay local in ~/dot-ui/app.",
+  "description": "DOT-UI: one notch / dynamic island (music, calendar, notes, timer, to-do, file tray, Ghost AI) and Quick Settings tiles: Storage cleanup, per-app Wellbeing screen time with limits, NVIDIA PRIME GPU manager. Backend and data stay local in ~/dot-ui/app.",
   "shell-version": ["48", "49", "50"]
 }

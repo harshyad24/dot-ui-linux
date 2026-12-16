@@ -1,0 +1,826 @@
+"""Lumi for LibreOffice: the chat panel's brain (Writer, Calc, Impress). Runs inside ghost_daemon.py.
+
+The panel sends {"cmd": "office", "op": ..., "id": ...}; every answer is {"ev": "office", "id", "kind", ...}.
+
+  chat      Calc: GPT-OSS plans the job as tool calls. Reading runs at once; every change is only *staged* and comes
+            back as a proposal (kind "proposal") that the panel previews. Nothing touches the sheet before Insert.
+            Writer/Impress: the model writes the content (kind "draft") for step 1 of the four steps, or stages
+            small edits like Calc.
+  apply     Run a staged proposal for real (the user pressed Insert). Ctrl+Z undoes each step in LibreOffice.
+  plan      Step 2: suggest pictures for the approved content (kind "plan"): slot, prompt, shape.
+  images    Step 3: pause GPT-OSS, make each approved picture with FLUX (kind "image" per picture), start GPT-OSS again.
+            Pictures go to ~/Pictures/Lumi/<project>/ and never replace a file.
+  assemble  Step 4: build the document/slides in the open LibreOffice file, theme, optional export (kind "assembled").
+"""
+import json, os, re, subprocess, sys, threading, time, urllib.request
+
+D = None                        # ghost_daemon, set by init()
+HERE = os.path.dirname(os.path.abspath(__file__))
+FLUX = os.path.join(HERE, 'mcp', 'flux_edit.py')
+VENV_PY = os.path.join(HERE, '.venv/bin/python')
+PICS = os.path.join(os.environ.get('GHOST_FILES_HOME') or os.path.expanduser('~'), 'Pictures', 'Lumi')
+_flux = {'p': None}
+_cancel = threading.Event()
+
+READ_TOOLS = {'calc_read', 'calc_values', 'writer_read', 'impress_read', 'office_list'}
+STAGE_TOOLS = {
+    'calc': ['calc_write', 'calc_chart', 'calc_format', 'calc_color_rules', 'calc_dropdown', 'calc_add_sheet'],
+    'writer': ['writer_add', 'writer_set_paragraph', 'writer_replace', 'writer_style'],
+    'impress': ['impress_add_slide'],
+}
+READ_FOR = {'calc': ['calc_read'], 'writer': ['writer_read'], 'impress': ['impress_read']}
+
+
+def init(daemon):
+    global D
+    D = daemon
+
+
+def out(rid, kind, **kw):
+    D.emit(ev='office', id=rid, kind=kind, **kw)
+
+
+def _office():
+    for _ in range(80):                       # the MCP servers start in the background after the model loads
+        m = D.mcp.get('office')
+        if m:
+            return m
+        time.sleep(0.25)
+    raise RuntimeError('The LibreOffice connection did not start.')
+
+
+def call(name, args, timeout=120):
+    return _office()['client'].call(name, args, timeout=timeout)
+
+
+def schema(name):
+    for t in _office()['tools']:
+        if t['name'] == name:
+            return {'type': 'function', 'function': {'name': name, 'description': t.get('description', ''),
+                                                     'parameters': t.get('inputSchema') or {'type': 'object', 'properties': {}}}}
+    return None
+
+
+def llm(messages, tools=None, max_tokens=1500, temperature=0.4):
+    body = {'messages': messages, 'temperature': temperature, 'max_tokens': max_tokens}
+    if tools:
+        body['tools'] = tools
+    req = urllib.request.Request(D.URL + '/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=400) as r:
+        return json.loads(r.read())['choices'][0]['message']
+
+
+def _json(text, kind):
+    text = re.sub(r'<think>.*?</think>', '', text or '', flags=re.S)
+    m = re.search(r'\{.*\}' if kind == 'obj' else r'\[.*\]', text, re.S)
+    if not m:
+        return None
+    try:
+        return json.loads(m.group(0))
+    except ValueError:
+        return None
+
+
+# ---------------------------------------------------------------- labels + chart previews
+def _cell(ref):
+    m = re.fullmatch(r'\$?([A-Za-z]{1,3})\$?(\d+)', ref.strip())
+    if not m:
+        return None
+    c = 0
+    for ch in m.group(1).upper():
+        c = c * 26 + ord(ch) - 64
+    return c - 1, int(m.group(2)) - 1
+
+
+def _rng(r):
+    parts = str(r).replace('$', '').split(':')
+    a = _cell(parts[0])
+    b = _cell(parts[-1])
+    return (a, b) if a and b else None
+
+
+def label(tool, a):
+    try:
+        if tool == 'calc_write':
+            rows = a.get('rows') or []
+            return f'Write {len(rows)} row{"s" * (len(rows) != 1)} from {str(a.get("start", "A1")).upper()}'
+        if tool == 'calc_chart':
+            return f'{(a.get("type") or "column").title()} chart' + (f' “{a["title"]}”' if a.get('title') else '') + f' from {a.get("range", "").upper()}'
+        if tool == 'calc_format':
+            bits = [k for k in ('background', 'color', 'number_format') if a.get(k)] + (['bold'] if a.get('bold') else []) + (['fit columns'] if a.get('fit') else [])
+            return f'Format {a.get("range", "").upper()}: ' + ', '.join(f'{k} {a[k]}' if k in a and isinstance(a[k], str) else k for k in bits)
+        if tool == 'calc_color_rules':
+            return f'Colour coding on {a.get("range", "").upper()}: ' + ', '.join(f'{r.get("value")} → {r.get("color")}' for r in a.get('rules') or [])
+        if tool == 'calc_dropdown':
+            return f'Dropdown on {a.get("range", "").upper()}: ' + ' / '.join(map(str, a.get('options') or []))
+        if tool == 'calc_add_sheet':
+            return f'New sheet “{a.get("name")}”'
+        if tool == 'writer_add':
+            return f'Add text ({a.get("where") or "end"})' + (f' as {a["style"]}' if a.get('style') else '')
+        if tool == 'writer_set_paragraph':
+            return f'Change paragraph {a.get("n")}'
+        if tool == 'writer_replace':
+            return f'Replace “{a.get("find")}” with “{a.get("replace")}”'
+        if tool == 'writer_style':
+            return f'Style paragraphs {a.get("first")}–{a.get("last") or a.get("first")}'
+        if tool == 'impress_add_slide':
+            return f'Slide “{a.get("title")}”'
+    except Exception:
+        pass
+    return tool
+
+
+def chart_data(staged, a, doc):
+    """The numbers a staged chart will show: the sheet as it is, with the staged writes laid over it.
+    Several ranges ("A1:A7,F1:F7") are put side by side, as LibreOffice does."""
+    parts = [p.strip() for p in str(a.get('range', '')).split(',') if p.strip()]
+    if len(parts) > 1:
+        grids = [chart_data(staged, {**a, 'range': p}, doc) for p in parts]
+        if any(g is None for g in grids):
+            return None
+        n = min(len(g) for g in grids)
+        return [sum((g[y] for g in grids), []) for y in range(n)]
+    rr = _rng(a.get('range', ''))
+    if not rr:
+        return None
+    (c0, r0), (c1, r1) = rr
+    grid = [[None] * (c1 - c0 + 1) for _ in range(r1 - r0 + 1)]
+    try:
+        live = json.loads(call('calc_values', {'range': a['range'], 'sheet': a.get('sheet', ''), 'doc': doc}))['rows']
+        for y, row in enumerate(live):
+            for x, v in enumerate(row):
+                grid[y][x] = v if v != '' else None
+    except Exception:
+        pass
+    for op in staged:
+        if op['tool'] != 'calc_write':
+            continue
+        st = _cell(str(op['args'].get('start', 'A1')))
+        if not st:
+            continue
+        for dy, row in enumerate(op['args'].get('rows') or []):
+            for dx, v in enumerate(row if isinstance(row, list) else [row]):
+                x, y = st[0] + dx - c0, st[1] + dy - r0
+                if 0 <= y < len(grid) and 0 <= x < len(grid[0]):
+                    if isinstance(v, str) and v.startswith('='):
+                        v = None                  # a formula: its result is only known once it is in the sheet
+                    elif isinstance(v, str) and re.fullmatch(r'-?\d+(?:\.\d+)?', v.strip()):
+                        v = float(v)
+                    grid[y][x] = v
+    return grid
+
+
+# ---------------------------------------------------------------- chat
+SYS = {
+    'calc': ('You are Lumi, the assistant inside LibreOffice Calc. You build spreadsheets with tools: tables (calc_write: '
+             'headings in the first row, real numbers as numbers, formulas like =SUM(B2:B9) for anything computed), '
+             'charts (calc_chart, from the table\'s range including its heading row; to chart one number column against the '
+             'label column use both ranges, e.g. "A1:A7,F1:F7"), dropdown menus (calc_dropdown), '
+             'colour coding that follows the values (calc_color_rules), formatting (calc_format: header row bold with a '
+             'dark background and white text, number formats, fit=true to widen columns) and new sheets. '
+             'Plan the WHOLE job in one go: write the table first, then dropdowns, colour rules, formatting and charts. '
+             'Your changes are previewed to the user and only happen when they press Insert, so do not ask for '
+             'permission and do not read back what you wrote. If the sheet may already hold data the user means, read it '
+             'first (calc_read) and use the real cell ranges; never invent the user\'s own numbers. For a NEW table or template '
+             'fill every column of every row with realistic sample values (names, dates as YYYY-MM-DD, amounts). Questions about the '
+             'sheet: read it and answer in a few plain sentences. After the tool calls, reply with ONE short sentence '
+             'saying what the preview contains.'),
+    'writer': ('You are Lumi, the assistant inside LibreOffice Writer. When the user asks you to write, draft or create '
+               'content (a report, essay, letter, article, proposal…), call draft_document ONCE with the complete text: '
+               'a title and sections, each with a heading and two or three full paragraphs of real, specific text '
+               '(no placeholders, no markdown). An article, report or essay has 4 to 7 sections: an introduction, one '
+               'section for each point the user lists, and a conclusion. When the user asks for a table, give that section a table (rows, first row = '
+               'headings). When they ask for a chart, give the section a chart (labels + one or more series of numbers). '
+               'Never invent statistics or cite studies, surveys or sources: a number you made up must be marked as '
+               'illustrative (the chart title or note says "Illustrative"). Pictures are planned later, do not describe '
+               'them in the text. The user reviews it before anything is inserted. For small changes to the '
+               'open document (fix a word, change a paragraph, restyle), read it with writer_read first and use the edit '
+               'tools; they are previewed before they happen. Questions about the document: read it and answer briefly. '
+               'After a tool call reply with one short sentence.'),
+    'impress': ('You are Lumi, the assistant inside LibreOffice Impress. When the user asks for a presentation or slides, '
+                'call draft_slides ONCE with the complete deck: a title and 4 to 10 slides, each with a short title, '
+                '2 to 5 concise bullet points of real content and one or two sentences of speaker notes (no markdown). '
+                'The user reviews it before anything is inserted. Questions about the open presentation: read it '
+                '(impress_read) and answer briefly. After a tool call reply with one short sentence.'),
+}
+DRAFT = {
+    'writer': {'type': 'function', 'function': {'name': 'draft_document', 'description':
+              'Write new content for the document. It is shown to the user to review and edit before it is inserted.',
+              'parameters': {'type': 'object', 'properties': {
+                  'title': {'type': 'string'},
+                  'sections': {'type': 'array', 'items': {'type': 'object', 'properties': {
+                      'heading': {'type': 'string'}, 'text': {'type': 'string', 'description': 'paragraphs separated by blank lines'},
+                      'table': {'type': 'array', 'description': 'optional table: rows, the first row = headings',
+                                'items': {'type': 'array', 'items': {'type': 'string'}}},
+                      'chart': {'type': 'object', 'description': 'optional chart',
+                                'properties': {'type': {'type': 'string', 'enum': ['bar', 'column', 'line', 'pie']},
+                                               'title': {'type': 'string'}, 'labels': {'type': 'array', 'items': {'type': 'string'}},
+                                               'series': {'type': 'array', 'items': {'type': 'object', 'properties': {
+                                                   'name': {'type': 'string'}, 'values': {'type': 'array', 'items': {'type': 'number'}}}}},
+                                               'illustrative': {'type': 'boolean', 'description': 'true when the numbers are not real data'}}}},
+                      'required': ['heading', 'text']}}},
+                  'required': ['title', 'sections']}}},
+    'impress': {'type': 'function', 'function': {'name': 'draft_slides', 'description':
+                'Write a presentation. It is shown to the user to review and edit before the slides are made.',
+                'parameters': {'type': 'object', 'properties': {
+                    'title': {'type': 'string'},
+                    'slides': {'type': 'array', 'items': {'type': 'object', 'properties': {
+                        'title': {'type': 'string'}, 'bullets': {'type': 'array', 'items': {'type': 'string'}},
+                        'notes': {'type': 'string'}}, 'required': ['title', 'bullets']}}},
+                    'required': ['title', 'slides']}}},
+}
+
+
+def _table(t):
+    """rows as lists, a list of dicts, or "a | b" text lines -> [[str]] (first row = headings) or None."""
+    if isinstance(t, dict):
+        t = t.get('rows') or t.get('data')
+    if isinstance(t, str):
+        t = [[c.strip() for c in l.strip().strip('|').split('|')] for l in t.split('\n')
+             if '|' in l and not re.fullmatch(r'[\s|:\-]+', l)]
+    if isinstance(t, list) and t and all(isinstance(r, dict) for r in t):
+        head = list(t[0].keys())
+        t = [head] + [[r.get(h, '') for h in head] for r in t]
+    if isinstance(t, list) and len(t) >= 2 and all(isinstance(r, list) for r in t):
+        return [[str(v) for v in r] for r in t]
+    return None
+
+
+def _tidy(draft):
+    """A section with a table: drop text lines that only repeat its cells (the model often lists them too)."""
+    for x in draft.get('sections') or []:
+        if not x.get('table'):
+            continue
+        blocks = re.split(r'\n\s*\n', x['text'])
+        def listy(b):        # 2+ short lines that are not sentences: the table again, as text
+            ls = [l.strip() for l in b.split('\n') if l.strip()]
+            return len(ls) >= 2 and all(len(l) < 70 and not l.endswith(('.', '!', '?', ':')) for l in ls)
+        x['text'] = '\n\n'.join(b.strip() for b in blocks if b.strip() and not listy(b))
+    return draft
+
+
+def _extras(ask, draft, want_table, want_chart):
+    """The table and chart in a small JSON job of their own: the model skips them inside a long draft."""
+    heads = '\n'.join(f'{i}: {x["heading"]}' for i, x in enumerate(draft['sections']))
+    want = []
+    if want_table:
+        want.append('"table": {"section": <number of the section it belongs to>, "rows": [["heading 1", "heading 2", ...], [...], ...]} '
+                    '(4 to 8 rows, short cells)')
+    if want_chart:
+        want.append('"chart": {"section": <number>, "type": "column"|"bar"|"line"|"pie", "title": "...", "labels": [...], '
+                    '"series": [{"name": "...", "values": [numbers]}], "illustrative": true} (3 to 6 labels, 1 or 2 series)')
+    m = llm([{'role': 'system', 'content': 'You add a table and/or a chart to an article. Reply with one JSON object only, '
+              'no notes. Do not claim numbers come from studies: made-up numbers are illustrative and the chart title says so.'},
+             {'role': 'user', 'content': f'The user asked: {ask[:1500]}\n\nArticle "{draft["title"]}", sections:\n{heads}\n\n'
+              f'Reply with {{{", ".join(want)}}}'}], max_tokens=1800, temperature=0.3)
+    j = _json(m.get('content') or '', 'obj') or {}
+    secs, n = draft['sections'], len(draft['sections'])
+
+    def where(x, words):
+        i = x.get('section') if isinstance(x, dict) else None
+        if isinstance(i, int) and 0 <= i < n:
+            return i
+        for k, sx in enumerate(secs):
+            if re.search(words, sx['heading'], re.I):
+                return k
+        return min(1, n - 1)
+    if want_table and (t := _table(j.get('table'))):
+        secs[where(j['table'], r'\bvs\.?\b|versus|compar|table')]['table'] = t
+    c = j.get('chart')
+    if want_chart and isinstance(c, dict):
+        fake = _clean_draft('writer', {'sections': [{'heading': 'x', 'text': 'x', 'chart': c}]})
+        if fake and fake['sections'][0].get('chart'):
+            secs[where(c, r'chart|outcome|result|data|numbers')]['chart'] = fake['sections'][0]['chart']
+    return draft
+
+
+def _clean_draft(app, a):
+    if app == 'writer':
+        secs = []
+        for s in a.get('sections') or []:
+            if not isinstance(s, dict) or not (s.get('heading') or s.get('text')):
+                continue
+            sec = {'heading': str(s.get('heading', '')).strip(), 'text': str(s.get('text', '')).strip()}
+            t = _table(s.get('table'))
+            if not t and '|' in sec['text']:          # a Markdown table written into the text: lift it out
+                lines = sec['text'].split('\n')
+                rows = [l for l in lines if l.strip().startswith('|')]
+                t = _table('\n'.join(rows))
+                if t:
+                    sec['text'] = '\n'.join(l for l in lines if not l.strip().startswith('|')).strip()
+            if t:
+                sec['table'] = t
+            c = s.get('chart')
+            if isinstance(c, dict) and c.get('labels') and c.get('series'):
+                series = [{'name': str(x.get('name', '')), 'values': [float(v) for v in x.get('values') or [] if isinstance(v, (int, float))]}
+                          for x in c['series'] if isinstance(x, dict)]
+                series = [x for x in series if x['values']]
+                if series:
+                    sec['chart'] = {'type': c.get('type') if c.get('type') in ('bar', 'column', 'line', 'pie') else 'column',
+                                    'title': str(c.get('title', '')), 'labels': [str(l) for l in c['labels']],
+                                    'series': series, 'illustrative': c.get('illustrative', True) is not False}
+            secs.append(sec)
+        return {'title': str(a.get('title') or 'Untitled').strip(), 'sections': secs} if secs else None
+    slides = []
+    for s in a.get('slides') or []:
+        if not isinstance(s, dict):
+            continue
+        b = s.get('bullets') or []
+        if isinstance(b, str):
+            b = [x for x in b.split('\n')]
+        b = [re.sub(r'^\s*[-•*]\s*', '', str(x)).strip() for x in b if str(x).strip()]
+        slides.append({'title': str(s.get('title', '')).strip(), 'bullets': b, 'notes': str(s.get('notes', '') or '').strip()})
+    return {'title': str(a.get('title') or 'Presentation').strip(), 'slides': slides} if slides else None
+
+
+def _holes(rows):
+    """True when a table's data rows are mostly blank (the model wrote only the first column)."""
+    if not isinstance(rows, list) or len(rows) < 2 or not isinstance(rows[0], list):
+        return False
+    width = len(rows[0])
+    cells = [(r[i] if isinstance(r, list) and i < len(r) else None) for r in rows[1:] for i in range(width)]
+    empty = sum(1 for v in cells if v is None or (isinstance(v, str) and not v.strip()))
+    return width > 1 and empty / max(1, len(cells)) > 0.25
+
+
+SHRINK = re.compile(r'\b(remove|delete|drop|cut|fewer|less|shorten|shorter|merge|combine|only|just)\b', re.I)
+
+
+EDIT = re.compile(r'\b(expand|elaborate|develop|improve|rewrite|re-write|rephrase|reword|shorten|shorter|longer|grammar|'
+                  r'spelling|tone|formal|friendly|casual|simplify|simpler|polish|proofread|fix|translate|summari[sz]e)\b', re.I)
+
+
+def _doc_selection(doc):
+    try:
+        return json.loads(call('writer_selection', {'doc': doc}, timeout=20)).get('text', '')
+    except Exception:
+        return ''
+
+
+def _paras_of(t):
+    return len([p for p in re.split(r'\n\s*\n', t or '') if p.strip()])
+
+
+def _missing(app, ask, new, old):
+    """What the user asked for that the draft leaves out (so the model is sent back once or twice)."""
+    if app != 'writer':
+        n = len(new['slides'])
+        return [] if old or n >= 3 or not re.search(r'\b(presentation|deck|slides)\b', ask, re.I) else \
+            [f'a presentation needs 4 to 10 slides, you wrote {n}']
+    secs, miss = new['sections'], []
+    if not old and len(secs) < 3 and re.search(r'\b(article|report|essay|paper|blog|guide|document)\b', ask, re.I):
+        miss.append(f'an article needs 4 to 7 sections (introduction, one per point the user listed, conclusion); you wrote {len(secs)}')
+    m = re.search(r'(\d+)\s*(?:-|–|to)?\s*\d*\s*(?:para|paragraph|parah|paras)', ask, re.I)
+    if m:
+        want = int(m.group(1))
+        short = [x['heading'] or f'section {i + 1}' for i, x in enumerate(secs) if _paras_of(x['text']) < want]
+        if short:
+            miss.append(f'each section needs at least {want} paragraphs separated by blank lines; too short: ' + ', '.join(short[:6]))
+    return miss
+
+
+def _carry(new, old):
+    """A revision keeps the table and chart of a section unless the model rewrote them."""
+    if not old or 'sections' not in new:
+        return new
+    by = {x['heading'].lower(): x for x in old.get('sections') or []}
+    for i, x in enumerate(new['sections']):
+        o = by.get(x['heading'].lower()) or (old['sections'][i] if i < len(old['sections']) else None)
+        for k in ('table', 'chart'):
+            if o and o.get(k) and not x.get(k):
+                x[k] = o[k]
+    return new
+
+
+def chat(rid, app, doc, text, history, draft=None):
+    asked = text
+    if app == 'writer' and EDIT.search(text):          # "expand this" with text selected in the document: change *that*
+        sel = _doc_selection(doc)
+        if len(sel.strip()) >= 12:
+            return rewrite(rid, 'instruct', sel, ask=text, ref={'doc': True})
+    tools = [schema(n) for n in READ_FOR[app] + STAGE_TOOLS[app]]
+    tools = [t for t in tools if t]
+    if app in DRAFT:
+        tools.append(DRAFT[app])
+    msgs = [{'role': 'system', 'content': SYS[app] + f'\n\nThe open document is "{doc or "the one in front"}". Today is {time.strftime("%A %d %B %Y")}.'}]
+    for h in (history or [])[-8:]:
+        if h.get('role') in ('user', 'assistant') and h.get('content'):
+            msgs.append({'role': h['role'], 'content': str(h['content'])[:3000]})
+    old_n = 0
+    if draft and app in DRAFT:
+        parts = draft.get('sections') or draft.get('slides') or []
+        old_n = len(parts)
+        msgs.append({'role': 'user', 'content': 'This is the draft I am reviewing now:\n' + json.dumps(draft, ensure_ascii=False)[:9000]})
+        msgs.append({'role': 'assistant', 'content': 'Understood. I will change that draft as you ask and give back the whole revised draft.'})
+        text = (f'{text}\n\n(Change the draft above as asked and call {DRAFT[app]["function"]["name"]} with the WHOLE revised '
+                f'draft: all {old_n} {"sections" if app == "writer" else "slides"}, unless I asked to remove some.)')
+    msgs.append({'role': 'user', 'content': text})
+    staged, said = [], ''
+    warned, sent_back = False, 0
+    first_ask = ' '.join([str(h.get('content', '')) for h in (history or []) if h.get('role') == 'user'][:1])
+    old_draft = draft
+    out(rid, 'status', text='Thinking…')
+    for _step in range(8):
+        if _cancel.is_set():
+            return out(rid, 'done', text='Stopped.')
+        m = llm(msgs, tools, max_tokens=6000 if app != 'calc' else 2500)
+        calls = m.get('tool_calls') or []
+        said = (m.get('content') or '').strip()
+        if not calls:
+            break
+        msgs.append({'role': 'assistant', 'content': m.get('content') or '', 'tool_calls': calls})
+        for c in calls:
+            name = c['function']['name']
+            try:
+                args = json.loads(c['function'].get('arguments') or '{}')
+            except ValueError:
+                args = None
+            if args is None:
+                res = 'The arguments were not valid JSON; call the tool again.'
+            elif name in ('draft_document', 'draft_slides'):
+                new = _clean_draft(app, args)
+                new_n = len((new or {}).get('sections') or (new or {}).get('slides') or [])
+                if not new:
+                    res = 'The draft was empty; call it again with the full content.'
+                elif old_n and new_n < old_n and not SHRINK.search(text.split('\n\n(')[0]) and not warned:
+                    warned = True
+                    res = (f'Not accepted: the draft has {old_n} parts but you returned {new_n}. Keep every part and apply '
+                           'the change to each of them; call the tool again with the whole draft.')
+                elif sent_back < 2 and (miss := _missing(app, asked if old_draft else f'{first_ask} {asked}', new, old_draft)):
+                    sent_back += 1
+                    print(f'office draft sent back: {miss}', file=sys.stderr, flush=True)
+                    out(rid, 'status', text='Completing the draft…')
+                    res = ('Not accepted yet. Fix this and call the tool again with the WHOLE draft: ' + '; '.join(miss) + '.')
+                else:
+                    draft = _carry(new, old_draft)
+                    if app == 'writer':
+                        full_ask = asked if old_draft else f'{first_ask} {asked}'
+                        wt = bool(re.search(r'\btables?\b', full_ask, re.I)) and not any(x.get('table') for x in draft['sections'])
+                        wc = bool(re.search(r'\b(chart|graph|plot)s?\b', full_ask, re.I)) and not any(x.get('chart') for x in draft['sections'])
+                        if wt or wc:
+                            out(rid, 'status', text='Adding the ' + ' and '.join(['table'] * wt + ['chart'] * wc) + '…')
+                            try:
+                                draft = _extras(full_ask, draft, wt, wc)
+                            except Exception as e:
+                                print(f'office extras failed: {e}', file=sys.stderr, flush=True)
+                    draft = _tidy(draft)
+                    print(f'office draft: {len(draft.get("sections") or draft.get("slides"))} parts', file=sys.stderr, flush=True)
+                    out(rid, 'draft', app=app, draft=draft)
+                    return out(rid, 'done', text='Here is the draft. Edit anything, then approve it to plan pictures.')
+            elif name in READ_TOOLS:
+                out(rid, 'status', text='Reading the document…')
+                if doc and not args.get('doc') and name != 'office_list':
+                    args['doc'] = doc
+                try:
+                    res = call(name, args)
+                except Exception as e:
+                    res = f'Error: {e}'
+            elif name == 'calc_write' and _holes(args.get('rows')):
+                res = ('Not staged: many cells of this table are empty. Write the whole table again with a value in every '
+                       'column of every row (realistic sample values when the user gave no data of their own).')
+            elif name in STAGE_TOOLS[app]:
+                if doc and not args.get('doc'):
+                    args['doc'] = doc
+                op = {'tool': name, 'args': args, 'label': label(name, args)}
+                staged.append(op)
+                out(rid, 'status', text=op['label'] + '…')
+                res = 'Staged: it will be done when the user presses Insert. Continue with the next step or finish.'
+            else:
+                res = f'Unknown tool {name}.'
+            print(f'office {name}({json.dumps(args)[:200] if args else ""}) -> {str(res)[:120]!r}', file=sys.stderr, flush=True)
+            msgs.append({'role': 'tool', 'tool_call_id': c.get('id', ''), 'content': str(res)[:6000]})
+    said = re.sub(r'<think>.*?</think>', '', said, flags=re.S).strip()
+    if staged:
+        for op in staged:
+            if op['tool'] == 'calc_chart':
+                op['data'] = chart_data(staged, op['args'], doc)
+        out(rid, 'proposal', ops=staged, text=said or 'Here is the preview.')
+    out(rid, 'done', text=said if not staged else '')
+
+
+def apply(rid, ops):
+    done = []
+    for op in ops or []:
+        if op.get('tool') not in sum(STAGE_TOOLS.values(), []):
+            continue
+        out(rid, 'status', text=op.get('label', op['tool']) + '…')
+        res = call(op['tool'], op.get('args') or {})
+        done.append(res)
+        if res.startswith('Error'):
+            out(rid, 'applied', ok=False, text=res, steps=done)
+            return out(rid, 'done', text='')
+    out(rid, 'applied', ok=True, text='Inserted. Ctrl+Z in LibreOffice undoes it.', steps=done)
+    out(rid, 'done', text='')
+
+
+# ---------------------------------------------------------------- step 2: plan pictures
+def plan(rid, app, draft):
+    parts = draft.get('slides') if app == 'impress' else draft.get('sections')
+    listing = '\n'.join(f'{i}. {p.get("title") or p.get("heading")}: ' + (' / '.join(p.get('bullets', [])) if app == 'impress' else p.get('text', '')[:300])
+                        for i, p in enumerate(parts or [], 1))
+    n = max(1, min(5, round(len(parts) * 0.5)))
+    msgs = [{'role': 'system', 'content':
+             'You plan pictures for a document. Pick the parts where a picture adds the most (at most ' + str(n) + '; skip '
+             'title, agenda, summary and thank-you parts). For each, write a prompt for an image generator: one or two '
+             'sentences describing a concrete scene, its style (e.g. editorial photography, clean flat illustration, 3D '
+             'render) and light; no text, letters, logos or charts in the picture. Reply with JSON only: '
+             '[{"part": number, "prompt": "...", "aspect": "16:9" | "4:3" | "1:1"}]'},
+            {'role': 'user', 'content': f'Title: {draft.get("title")}\n\n{listing}'}]
+    out(rid, 'status', text='Planning the pictures…')
+    items = None
+    for _ in range(2):
+        items = _json(llm(msgs, max_tokens=1200, temperature=0.5).get('content'), 'arr')
+        if items:
+            break
+    res = []
+    for it in items or []:
+        try:
+            k = int(it.get('part'))
+        except (TypeError, ValueError):
+            continue
+        if 1 <= k <= len(parts) and it.get('prompt') and not any(r['part'] == k for r in res):
+            res.append({'part': k, 'title': parts[k - 1].get('title') or parts[k - 1].get('heading'),
+                        'prompt': str(it['prompt']).strip(), 'aspect': it.get('aspect') if it.get('aspect') in ('16:9', '4:3', '1:1') else ('16:9' if app == 'impress' else '4:3'),
+                        'include': True})
+    if not res:
+        return out(rid, 'error', text='The model could not plan the pictures. Try again.')
+    out(rid, 'plan', items=sorted(res, key=lambda r: r['part']))
+    out(rid, 'done', text='')
+
+
+# ---------------------------------------------------------------- step 3: make pictures
+def _slug(s):
+    return (re.sub(r'[^\w]+', '-', s.lower()).strip('-')[:40] or 'project')
+
+
+def _free(path):
+    base, ext = os.path.splitext(path)
+    n = 2
+    while os.path.exists(path):
+        path = f'{base}-{n}{ext}'
+        n += 1
+    return path
+
+
+def images(rid, project, items):
+    base = os.path.expanduser(D._conf().get('office_pictures') or PICS)       # tests point this at a sandbox
+    folder = os.path.join(base, _slug(project or 'project'))
+    os.makedirs(folder, exist_ok=True)
+    out(rid, 'status', text='Pausing GPT-OSS to free the graphics card…')
+    D.stop_llama()
+    made = 0
+    try:
+        for i, it in enumerate(items or []):
+            if _cancel.is_set():
+                break
+            path = _free(os.path.join(folder, f'part{int(it.get("part", i + 1)):02d}.png'))
+            out(rid, 'image', key=it.get('key'), state='making', n=i + 1, total=len(items))
+            t0 = time.time()
+            p = subprocess.Popen([VENV_PY, FLUX, '--output', path, '--prompt', it['prompt'], '--aspect', it.get('aspect', '16:9'),
+                                  '--size', str(it.get('size', 768)), '--steps', '20'],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+            _flux['p'] = p
+            so, se = p.communicate()
+            _flux['p'] = None
+            if _cancel.is_set():
+                break
+            if p.returncode == 0 and os.path.exists(path):
+                made += 1
+                out(rid, 'image', key=it.get('key'), state='ready', path=path, secs=round(time.time() - t0), n=i + 1, total=len(items))
+            else:
+                err = (se or so or '').strip().splitlines()[-1:] or ['unknown error']
+                out(rid, 'image', key=it.get('key'), state='failed', text=err[0][:200], n=i + 1, total=len(items))
+    finally:
+        out(rid, 'status', text='Waking GPT-OSS again…')
+        ok = D.start_llama()
+        out(rid, 'images_done', made=made, stopped=_cancel.is_set(), model=ok, folder=folder)
+        out(rid, 'done', text='')
+
+
+def stop():
+    _cancel.set()
+    p = _flux.get('p')
+    if p and p.poll() is None:
+        try:
+            os.killpg(p.pid, 15)
+        except Exception:
+            pass
+
+
+# ---------------------------------------------------------------- writing tools (a section, a selection)
+def rewrite(rid, job, text, style='', ask='', ref=None):
+    """Expand / improve / tone / shorter / grammar for one piece of text -> kind "rewrite" {text, ref}."""
+    text = (text or '').strip()
+    if not text:
+        out(rid, 'rewrite', ok=False, text='Select some text first.', ref=ref)
+        return out(rid, 'done', text='')
+    sysmsg = D.GEN.get(job) or D.GEN['improve']
+    sysmsg = sysmsg.replace('{style}', style or 'neutral').replace('{today}', time.strftime('%A %d %B %Y'))
+    if job == 'expand' or re.search(r'\b(expand|elaborate|develop|longer)\b', ask or '', re.I):
+        sysmsg += ' Make it about twice as long, with more detail and examples. Keep paragraphs separated by blank lines.'
+    sysmsg += ' Do not invent statistics, studies, sources or quotes.'
+    user = f'Text:\n"""\n{text[:12000]}\n"""' + (f'\n\nInstruction: {ask}' if ask else '')
+    out(rid, 'status', text={'expand': 'Expanding…', 'tone': f'Making it {style or "neutral"}…', 'shorter': 'Shortening…',
+                             'grammar': 'Fixing grammar…'}.get(job, 'Improving…'))
+    m = llm([{'role': 'system', 'content': sysmsg}, {'role': 'user', 'content': user}],
+            max_tokens=min(4000, len(text) // 2 + (1400 if job == 'expand' else 600)), temperature=0.3)
+    new = re.sub(r'<think>.*?</think>', '', m.get('content') or '', flags=re.S).split('</think>')[0].strip()
+    new = re.sub(r'^(?:here(?:\'s| is) [^\n]*:\s*\n)', '', new, flags=re.I).strip()
+    new = re.sub(r'^```\w*\n|\n```$', '', new).strip().strip('"').strip()
+    out(rid, 'rewrite', ok=bool(new), text=new or 'The model gave no text.', old=text, ref=ref)
+    out(rid, 'done', text='')
+
+
+# ---------------------------------------------------------------- charts for Writer: a picture drawn with Pillow
+SERIES = ['#d71921', '#1b1b1b', '#8a8a8a', '#c9c9c9', '#5a5a5a']
+
+
+def chart_png(ch, path):
+    from PIL import Image, ImageDraw, ImageFont
+    W, H, S = 1600, 900, 2
+    im = Image.new('RGB', (W, H), 'white')
+    d = ImageDraw.Draw(im)
+
+    def font(size, bold=False):
+        for f in (f'/usr/share/fonts/truetype/ubuntu/UbuntuSans[wdth,wght].ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'):
+            try:
+                ft = ImageFont.truetype(f, size)
+                if bold and 'wght' in f:
+                    try: ft.set_variation_by_name('Bold')
+                    except Exception: pass
+                return ft
+            except OSError:
+                continue
+        return ImageFont.load_default()
+    title = ch.get('title') or ''
+    if ch.get('illustrative') and 'illustrative' not in title.lower():
+        title = (title + ' (illustrative)').strip()
+    d.text((80, 50), title, fill='#111', font=font(44, True))
+    labels, series, kind = ch['labels'], ch['series'], ch.get('type', 'column')
+    x0, y0, x1, y1 = 140, 170, W - 80, H - 150
+    small = font(26)
+    if kind == 'pie':
+        vals = [max(0, v) for v in series[0]['values'][:len(labels)]]
+        tot = sum(vals) or 1
+        a, cx, cy, r = -90, 560, (y0 + y1) // 2 + 30, 300
+        pal = ['#d71921', '#1b1b1b', '#8a8a8a', '#c9c9c9', '#5a5a5a', '#e8a0a4', '#3d3d3d', '#b0b0b0']
+        for i, v in enumerate(vals):
+            e = a + 360 * v / tot
+            d.pieslice((cx - r, cy - r, cx + r, cy + r), a, e, fill=pal[i % len(pal)], outline='white', width=4)
+            d.rectangle((1000, 230 + i * 60, 1030, 260 + i * 60), fill=pal[i % len(pal)])
+            d.text((1050, 228 + i * 60), f'{labels[i]}  {v:g} ({100 * v / tot:.0f}%)', fill='#222', font=small)
+            a = e
+    else:
+        allv = [v for s_ in series for v in s_['values']]
+        import math
+        top = max(allv + [0]) or 1
+        lo = min(allv + [0])
+        raw = ((top - lo) or 1) / 5
+        mag = 10 ** math.floor(math.log10(raw))
+        step = next(f * mag for f in (1, 2, 2.5, 5, 10) if f * mag >= raw)     # tidy ticks: 0, 20, 40 …
+        lo = math.floor(lo / step) * step
+        top = lo + step * 5 if lo + step * 5 >= top else math.ceil(top / step) * step
+        span = top - lo
+        for k in range(round(span / step) + 1):     # grid + scale
+            v = lo + step * k
+            y = y1 - (y1 - y0) * (v - lo) / span
+            d.line((x0, y, x1, y), fill='#e6e6e6', width=2)
+            d.text((x0 - 20, y), f'{v:.4g}', fill='#666', font=small, anchor='rm')
+        n, m = len(labels), len(series)
+        slot = (x1 - x0) / max(1, n)
+
+        def Y(v): return y1 - (y1 - y0) * (v - lo) / span
+        for i, l in enumerate(labels):
+            d.text((x0 + slot * (i + .5), y1 + 22), l[:22], fill='#333', font=small, anchor='ma')
+        for j, s_ in enumerate(series):
+            col = SERIES[j % len(SERIES)]
+            if kind == 'line':
+                pts = [(x0 + slot * (i + .5), Y(v)) for i, v in enumerate(s_['values'][:n])]
+                d.line(pts, fill=col, width=6, joint='curve')
+                for x, y in pts:
+                    d.ellipse((x - 9, y - 9, x + 9, y + 9), fill=col)
+            else:
+                bw = slot * .7 / m
+                for i, v in enumerate(s_['values'][:n]):
+                    bx = x0 + slot * i + slot * .15 + bw * j
+                    d.rectangle((bx, min(Y(v), Y(0)), bx + bw - 6, max(Y(v), Y(0))), fill=col)
+        lx = x0
+        for j, s_ in enumerate(series):         # legend
+            if not s_['name']:
+                continue
+            d.rectangle((lx, H - 70, lx + 28, H - 42), fill=SERIES[j % len(SERIES)])
+            d.text((lx + 40, H - 72), s_['name'], fill='#222', font=small)
+            lx += 80 + d.textlength(s_['name'], font=small)
+    im.save(path)
+    return path
+
+
+# ---------------------------------------------------------------- step 4: assemble
+def assemble(rid, app, doc, draft, pics, theme, export, new_doc=False):
+    if not draft:
+        return out(rid, 'error', text='Nothing to assemble.')
+    if new_doc:                                    # a fresh file, so a revision never lands under the old copy
+        r = call('office_open', {'new': app})
+        m = re.search(r'"([^"]+)"', r)
+        if r.startswith('Error') or not m:
+            out(rid, 'assembled', ok=False, text=r[:300])
+            return out(rid, 'done', text='')
+        doc = m.group(1)
+        out(rid, 'newdoc', doc=doc)
+    dk = {'doc': doc} if doc else {}
+    steps = []
+
+    def run(name, a):
+        out(rid, 'status', text={'writer_add': 'Writing…', 'impress_add_slide': 'Making slides…'}.get(name, 'Adding pictures…'))
+        r = call(name, {**a, **dk}, timeout=120)
+        steps.append(r)
+        if r.startswith('Error'):
+            raise RuntimeError(r)
+        return r
+
+    try:
+        if app == 'writer':
+            run('writer_add', {'text': draft['title'], 'style': 'Title'})
+            for i, s in enumerate(draft['sections'], 1):
+                if s.get('heading'):
+                    run('writer_add', {'text': s['heading'], 'style': 'Heading 1'})
+                paras = [p.strip() for p in re.split(r'\n\s*\n|\n', s.get('text', '')) if p.strip()]
+                if paras:
+                    run('writer_add', {'text': '\n'.join(paras), 'style': 'Text Body'})
+                if s.get('table'):
+                    run('writer_insert_table', {'rows': s['table'], 'caption': f'Table: {s.get("heading", "")}'.strip(': ')})
+                if s.get('chart'):
+                    cdir = os.path.join(os.path.expanduser(D._conf().get('office_pictures') or PICS), 'charts'); os.makedirs(cdir, exist_ok=True)
+                    png = chart_png(s['chart'], _free(os.path.join(cdir, f'{_slug(draft["title"])}-chart{i}.png')))
+                    cap = s['chart'].get('title') or 'Chart'
+                    if s['chart'].get('illustrative') and 'illustrative' not in cap.lower():
+                        cap += ' (illustrative numbers, not measured data)'
+                    run('writer_insert_image', {'path': png, 'width_cm': 15, 'caption': cap})
+                if pics.get(str(i)):
+                    run('writer_insert_image', {'path': pics[str(i)], 'width_cm': 14})
+        else:
+            run('impress_add_slide', {'title': draft['title'], 'body': draft.get('subtitle', ''), 'title_slide': True})
+            for i, s in enumerate(draft['slides'], 1):
+                run('impress_add_slide', {'title': s['title'], 'body': '\n'.join(s.get('bullets') or [])})
+                if pics.get(str(i)):
+                    run('impress_insert_image', {'path': pics[str(i)]})
+            if theme:
+                run('impress_theme', {'theme': theme})
+        saved = []
+        for ext in export or []:
+            words, name = re.sub(r'[^\w\- ]+', '', draft['title']).split(), ''
+            for w in words:                            # a readable file name, cut at a word
+                if len(name) + len(w) > 60:
+                    break
+                name = f'{name} {w}'.strip()
+            name = f'Documents/{name or "Lumi document"}'
+            for n in range(1, 50):                     # a copy; never replace a file: take the next free name
+                r = call('office_save', {'path': f'{name}{"" if n == 1 else f" {n}"}.{ext}', 'copy': True, **dk})
+                if 'already exists' not in r:
+                    break
+            saved.append(r)
+        out(rid, 'assembled', ok=True, text='Done. Ctrl+Z in LibreOffice undoes each step.', saved=saved)
+    except Exception as e:
+        out(rid, 'assembled', ok=False, text=str(e)[:300], steps=steps)
+    out(rid, 'done', text='')
+
+
+# ---------------------------------------------------------------- entry
+def handle(c):
+    rid, op = c.get('id'), c.get('op')
+    if op == 'stop':
+        return stop()
+    with D.busy:
+        _cancel.clear()
+        try:
+            if op == 'chat':
+                chat(rid, c.get('app', 'calc'), c.get('doc', ''), c.get('text', ''), c.get('history') or [], c.get('draft'))
+            elif op == 'rewrite':
+                txt = _doc_selection(c.get('doc', '')) if c.get('selection') else c.get('text', '')
+                if c.get('selection') and not txt.strip():
+                    out(rid, 'rewrite', ok=False, text='Select some text in the document first, then press the tool again.', ref={'doc': True})
+                    out(rid, 'done', text='')
+                else:
+                    rewrite(rid, c.get('job', 'improve'), txt, c.get('style', ''), c.get('ask', ''), c.get('ref'))
+            elif op == 'selection':
+                out(rid, 'selection', **json.loads(call('writer_selection', {'doc': c.get('doc', '')})))
+                out(rid, 'done', text='')
+            elif op == 'replace_sel':
+                r = call('writer_replace_selection', {'text': c.get('text', ''), 'expect': c.get('expect', ''), 'doc': c.get('doc', '')})
+                out(rid, 'applied', ok=not r.startswith('Error'), text=r.replace('Error: ', ''))
+                out(rid, 'done', text='')
+            elif op == 'apply':
+                apply(rid, c.get('ops'))
+            elif op == 'plan':
+                plan(rid, c.get('app'), c.get('draft') or {})
+            elif op == 'images':
+                images(rid, c.get('project', ''), c.get('items') or [])
+            elif op == 'assemble':
+                assemble(rid, c.get('app'), c.get('doc', ''), c.get('draft'), c.get('pics') or {}, c.get('theme', ''), c.get('export') or [],
+                         c.get('new_doc', False))
+            else:
+                out(rid, 'error', text=f'Unknown request {op}.')
+        except Exception as e:
+            print(f'office {op} failed: {type(e).__name__}: {e}', file=sys.stderr, flush=True)
+            out(rid, 'error', text=f'{type(e).__name__}: {e}'[:300])
+            out(rid, 'done', text='')

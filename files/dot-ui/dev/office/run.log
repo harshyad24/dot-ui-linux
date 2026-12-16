@@ -1,0 +1,45 @@
+PASS office button exists
+calc window libreoffice-calc | Untitled 1 — LibreOffice Calc
+PASS button shown on Calc at 18,984
+PASS button dragged to 278,824
+PASS spot saved
+PASS panel opened, button folded away
+  ev proposal Preview contains the project tracker table with dropdowns, colour‑coded status, header for
+  ev done 
+PASS preview came back in 45 s: calc_write, calc_dropdown, calc_color_rules, calc_format, calc_chart
+  ev applied Inserted. Ctrl+Z in LibreOffice undoes it.
+  ev done 
+PASS inserted: Inserted. Ctrl+Z in LibreOffice undoes it.
+PASS collapsed back to the button
+impress window Untitled 2 — LibreOffice Impress
+PASS button on Impress
+  ev draft 
+  ev done Here is the draft. Edit anything, then approve it to plan pictures.
+PASS draft: Solar Power for Schools · 5 slides
+  ev plan 
+  ev done 
+PASS plan: 2 pictures
+  ev image making
+  ev image ready
+  ev image making
+  ev image ready
+  ev images_done 
+  ev done 
+PASS pictures made: 2, model back: true
+  ev assembled Done. Ctrl+Z in LibreOffice undoes each step.
+  ev done 
+PASS assembled: Done. Ctrl+Z in LibreOffice undoes each step. Exported ~/Documents/Solar Power For Schools.pdf.
+PASS office button exists
+PASS button shown on Calc at 18,984
+PASS button dragged to 278,824
+PASS spot saved
+PASS panel opened, button folded away
+PASS preview came back in 45 s: calc_write, calc_dropdown, calc_color_rules, calc_format, calc_chart
+PASS inserted: Inserted. Ctrl+Z in LibreOffice undoes it.
+PASS collapsed back to the button
+PASS button on Impress
+PASS draft: Solar Power for Schools · 5 slides
+PASS plan: 2 pictures
+PASS pictures made: 2, model back: true
+PASS assembled: Done. Ctrl+Z in LibreOffice undoes each step. Exported ~/Documents/Solar Power For Schools.pdf.
+DONE

@@ -1,0 +1,45 @@
+{
+  "appearance": "black",
+  "open": "hover",
+  "hoverDelay": 180,
+  "clock": true,
+  "nook": {
+    "music": true,
+    "mirror": true,
+    "calendar": true,
+    "notes": true,
+    "timer": true,
+    "todo": true,
+    "system": false
+  },
+  "tabs": {
+    "tray": true,
+    "music": true,
+    "calendar": true,
+    "focus": true,
+    "prompter": true,
+    "clipboard": true,
+    "terminal": true
+  },
+  "live": {
+    "music": true,
+    "hud": true,
+    "battery": true,
+    "bluetooth": true,
+    "downloads": true,
+    "quickshare": true,
+    "timer": true,
+    "calendar": true,
+    "focus": true,
+    "claude": true,
+    "camera": true
+  },
+  "lowBattery": 20,
+  "lyrics": true,
+  "clipboard": true,
+  "clipboardSize": 30,
+  "focusMin": 25,
+  "breakMin": 5,
+  "prompterSpeed": 120,
+  "shortcut": "<Control><Alt>n"
+}

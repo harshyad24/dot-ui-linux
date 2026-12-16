@@ -18,7 +18,8 @@
     "photo": true,
     "performance": true,
     "glyph": true,
-    "wellbeing": true
+    "wellbeing": true,
+    "todo": true
   },
   "weatherForecast": true,
   "weatherAutoLocation": false,
@@ -29,7 +30,8 @@
     "wellbeing": "vertical",
     "performance": "vertical",
     "battery": "detailed",
-    "clock-large": "horizontal"
+    "clock-large": "horizontal",
+    "todo": "horizontal"
   },
   "glyph": "",
   "glyphSize": "small",
@@ -41,32 +43,36 @@
       50
     ],
     "media": [
-      230,
-      250
+      200,
+      270
     ],
     "photo": [
-      50,
-      70
-    ],
-    "performance": [
-      420,
-      610
-    ],
-    "date": [
-      420,
-      430
-    ],
-    "clock-digital": [
-      240,
-      430
-    ],
-    "glyph": [
-      400,
+      30,
       80
     ],
+    "date": [
+      220,
+      450
+    ],
+    "clock-digital": [
+      390,
+      440
+    ],
+    "glyph": [
+      410,
+      90
+    ],
+    "performance": [
+      390,
+      630
+    ],
     "wellbeing": [
-      50,
-      250
+      30,
+      270
+    ],
+    "todo": [
+      20,
+      890
     ]
   },
   "stacks": [
@@ -75,10 +81,10 @@
         "battery",
         "weather"
       ],
-      "active": 0,
+      "active": 1,
       "pos": [
-        50,
-        610
+        20,
+        630
       ]
     }
   ],
@@ -124,7 +130,12 @@
     "battery": [
       340,
       246
+    ],
+    "todo": [
+      340,
+      160
     ]
   },
-  "batteryView": "dots"
+  "batteryView": "dots",
+  "monoTrayIcons": false
 }

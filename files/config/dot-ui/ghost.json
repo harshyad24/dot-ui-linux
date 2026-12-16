@@ -1,0 +1,11 @@
+{
+  "face": "ball",
+  "input": "voice",
+  "wtFloat": true,
+  "wtApps": [
+    "org.gnome.TextEditor"
+  ],
+  "wtShortcut": "<Control><Alt>w",
+  "shape": "adaptive",
+  "brain": "chat"
+}

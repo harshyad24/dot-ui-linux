@@ -17,3 +17,15 @@ files/config/nothing-widgets/glyphs/spiderman.json
 files/config/nothing-widgets/glyphs/pacman-1.json
 files/config/nothing-widgets/glyphs/discord-spinner.json
 files/config/nothing-widgets/glyphs/steam-big-pic.json
+
+# app logos of other makers, rebuilt on each computer by dot-ui/icons/make-circle-icons.py
+files/icons/Nothing-Circle/
+files/icons/Nothing-Circle-Light/
+# downloaded wallpaper without a recorded licence: kept local
+files/backgrounds/*ribbed-glass*
+# test screenshots / films / scratch: rebuilt by the tests
+files/dot-ui/dev/**/*-out/
+files/dot-ui/dev/**/film-data/
+files/dot-ui/dev/disk/
+files/dot-ui/dev/tests/cartouche-*.js
+files/dot-ui/icons/*.png

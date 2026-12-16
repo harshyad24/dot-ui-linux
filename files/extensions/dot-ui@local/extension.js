@@ -1,4 +1,4 @@
-/* DOT-UI — Quick Settings tiles: Storage, Wellbeing, GPU.
+/* DOT-UI — the notch (notch/) plus Quick Settings tiles: Storage, Wellbeing, GPU, Quick Share, Ghost.
  * The tiles are thin: every number and every cleanup comes from ~/dot-ui/app (Python),
  * called through dot_ui_cli.py. Nothing is removed without the confirmation dialog. */
 import Clutter from 'gi://Clutter';
@@ -17,6 +17,9 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {DotBar, destroySources, fmtBytes, openDetails, runCli, wrapped} from './common.js';
 import {GpuToggle} from './gpu.js';
 import {WellbeingTracker, WellbeingToggle} from './wellbeing.js';
+import {QuickShareToggle} from './quickshare.js';
+import {GhostToggle} from './ghost.js';
+import {Notch} from './notch/core.js';
 
 const REFRESH_S = 120;
 
@@ -247,12 +250,19 @@ const DotUiIndicator = GObject.registerClass(
 class DotUiIndicator extends SystemIndicator {
     _init(tracker) {
         super._init();
-        this.quickSettingsItems.push(new StorageToggle(), new WellbeingToggle(tracker), new GpuToggle());
+        this.quickSettingsItems.push(new StorageToggle(), new WellbeingToggle(tracker), new GpuToggle(), new QuickShareToggle(), new GhostToggle());
     }
 });
 
 export default class DotUiExtension extends Extension {
     enable() {
+        // the notch first: Ghost and Quick Share show themselves in it
+        try {
+            this._notch = new Notch();
+        } catch (e) {
+            logError(e, 'DOT-UI notch');
+            this._notch = null;
+        }
         this._tracker = new WellbeingTracker();
         this._indicator = new DotUiIndicator(this._tracker);
         Main.panel.statusArea.quickSettings.addExternalIndicator(this._indicator);
@@ -264,6 +274,8 @@ export default class DotUiExtension extends Extension {
         this._indicator = null;
         this._tracker?.destroy();     // flushes the running segment
         this._tracker = null;
+        this._notch?.destroy();
+        this._notch = null;
         destroySources();
     }
 }

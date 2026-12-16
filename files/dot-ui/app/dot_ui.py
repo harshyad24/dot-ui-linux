@@ -35,13 +35,16 @@ except (ValueError, ImportError):
     GTK4 = False
 from gi.repository import Gio, GLib  # noqa: E402
 
-from backend import gpu, storage, wellbeing, widgets  # noqa: E402
+from backend import assistant, devices, gpu, notch, storage, wellbeing, widgets  # noqa: E402
 
 API = {}
 API.update(storage.API)
 API.update(wellbeing.API)
 API.update(gpu.API)
 API.update(widgets.API)
+API.update(assistant.API)
+API.update(devices.API)
+API.update(notch.API)
 APP_ID = 'org.dotui.Suite'
 
 

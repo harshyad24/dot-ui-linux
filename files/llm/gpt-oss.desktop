@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=GPT-OSS Chat
+Comment=Run GPT-OSS 20B locally with llama.cpp
+Exec=/home/USER/llama.cpp/start-gpt-oss.sh
+Icon=utilities-terminal
+Terminal=true
+Categories=Utility;

@@ -22,6 +22,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
 import {GlyphEditorDialog, GlyphLibrary, GlyphMatrix} from './glyph.js';
+import {LaunchpadBlur} from './launchpad.js';
 
 const RED = [0xD7 / 255, 0x19 / 255, 0x21 / 255];
 const USER_THEME_UUID = 'user-theme@gnome-shell-extensions.gcampax.github.com';
@@ -55,6 +56,7 @@ const DEFAULT_CONFIG = {
         'performance': true,
         'glyph': true,
         'wellbeing': true,
+        'todo': true,
     },
     weatherForecast: true,
     weatherAutoLocation: false,
@@ -72,7 +74,7 @@ const pad2 = n => String(n).padStart(2, '0');
 
 // big widgets can be laid out horizontally (WIDE x SMALL) or vertically (SMALL x TALL)
 const TALL = 2 * SMALL + GAP;
-const ORIENTABLE = new Set(['clock-large', 'weather', 'media', 'photo', 'performance', 'wellbeing']);
+const ORIENTABLE = new Set(['clock-large', 'weather', 'media', 'photo', 'performance', 'wellbeing', 'todo']);
 function isVertical(mgr, id) {
     const l = mgr.config.layouts?.[id] ?? (id === 'performance' ? mgr.config.performanceLayout : null);
     return l === 'vertical';
@@ -90,6 +92,7 @@ const WIDGET_NAMES = {
     'performance': 'Performance',
     'glyph': 'Glyph Matrix',
     'wellbeing': 'Screen Time',
+    'todo': 'To-do',
 };
 
 // dot-ui > Widgets talks to the desktop through this: a card dragged out of that window
@@ -173,6 +176,11 @@ class NWidget {
 
     // single click (without dragging)
     activate() {}
+
+    /** What the widget shows right now, as one line of text (Ghost reads this). */
+    summary() {
+        return labelText(this.actor);
+    }
 
     destroy() {
         this.destroyed = true;
@@ -373,6 +381,21 @@ class Ring extends St.DrawingArea {
 }
 
 // battery: 'detailed' (340 x 340, the default) or 'compact' (the rings, which also show Bluetooth devices)
+// every visible label of a widget, in order, as one line ("● LONDON · 12° · CLOUDY · H 14° L 8°")
+function labelText(actor) {
+    const out = [];
+    const walk = a => {
+        if (!a.visible)
+            return;
+        if (a instanceof St.Label && a.text?.trim())
+            out.push(a.text.replace(/\s+/g, ' ').trim());
+        for (const c of a.get_children())
+            walk(c);
+    };
+    walk(actor);
+    return out.join(' · ');
+}
+
 class BatteryWidget {
     constructor(mgr) {
         return mgr.config.layouts?.battery === 'compact' ? new BatteryCompact(mgr) : new BatteryDetailed(mgr);
@@ -1073,6 +1096,22 @@ class WeatherWidget extends NWidget {
         this._hilo.text = `H ${Math.round(dly.temperature_2m_max[0])}°  L ${Math.round(dly.temperature_2m_min[0])}°`;
         if (this._fcOn)
             this._renderForecast();
+    }
+
+    summary() {
+        if (!this._data)
+            return this._error ? `weather unavailable (${this._error.toLowerCase()})` : 'weather loading';
+        const c = this._data.current, d = this._data.daily, u = this.mgr.config.temperatureUnit === 'fahrenheit' ? '°F' : '°C';
+        // named by this laptop's calendar (the forecast's own "today" can be another day in another time zone)
+        const now = GLib.DateTime.new_now_local();
+        const ymd = dt => dt.format('%F');
+        const today = ymd(now), tomorrow = ymd(now.add_days(1));
+        const days = (d.time ?? []).map((t, i) => [t, i]).filter(([t]) => t >= today).slice(0, 5).map(([t, i]) => {
+            const dt = GLib.DateTime.new_local(+t.slice(0, 4), +t.slice(5, 7), +t.slice(8, 10), 12, 0, 0);
+            const name = t === today ? `today (${dt.format('%A')})` : t === tomorrow ? `tomorrow (${dt.format('%A')})` : dt.format('%A %-d %b');
+            return `${name}: ${weatherInfo(d.weather_code[i], 1)[1].toLowerCase()} ${Math.round(d.temperature_2m_min[i])}-${Math.round(d.temperature_2m_max[i])}${u}`;
+        });
+        return `${this._place?.name || 'here'}: now ${Math.round(c.temperature_2m)}${u} ${weatherInfo(c.weather_code, c.is_day)[1].toLowerCase()}; ${days.join('; ')}`;
     }
 
     _renderForecast() {
@@ -2228,8 +2267,209 @@ WellbeingWidget.prototype._renderHorizontal = function (d) {
     });
 };
 
+/* ----------------------------- To-do ------------------------------- */
+
+// The list lives in ~/.local/share/dot-ui/todo.json, shared with Ghost ("add milk to my list").
+// {items: [{id, text, done, added, doneAt}]}. Ticked items stay (faded) until the next day.
+const TODO_FILE = GLib.build_filenamev([GLib.get_user_data_dir(), 'dot-ui', 'todo.json']);
+
+function todoLoad() {
+    try {
+        const d = JSON.parse(new TextDecoder().decode(GLib.file_get_contents(TODO_FILE)[1]));
+        const today = GLib.DateTime.new_now_local().format('%F');
+        return (d.items ?? []).filter(it => it && typeof it.text === 'string' &&
+            !(it.done && it.doneAt && GLib.DateTime.new_from_unix_local(it.doneAt).format('%F') !== today));
+    } catch (e) {
+        return [];
+    }
+}
+
+function todoSave(items) {
+    GLib.mkdir_with_parents(GLib.path_get_dirname(TODO_FILE), 0o700);
+    GLib.file_set_contents(TODO_FILE, JSON.stringify({items}, null, 1));
+}
+
+class TodoWidget extends NWidget {
+    constructor(mgr) {
+        const v = isVertical(mgr, 'todo');
+        super(mgr, 'todo', v ? SMALL : WIDE, v ? TALL : SMALL);
+        this._v = v;
+        const col = new St.BoxLayout({vertical: true, x_expand: true, y_expand: true});
+        const head = new St.BoxLayout({x_expand: true, style_class: 'nw-todo-head'});
+        this._title = label('● TO-DO', 'nw-mono nw-todo-label nw-muted', {x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+        head.add_child(this._title);
+        this._addBtn = new St.Button({style_class: 'nw-btn nw-todo-add', child: label('+', 'nw-dot nw-todo-plus'),
+            can_focus: true, y_align: Clutter.ActorAlign.CENTER});
+        this._addBtn.connect('clicked', () => this._openEntry());
+        this._entry = new St.Entry({style_class: 'nw-todo-entry nw-type', hint_text: 'New to-do', x_expand: true, can_focus: true,
+            y_align: Clutter.ActorAlign.CENTER});
+        head.add_child(this._entry);
+        head.add_child(this._addBtn);
+        col.add_child(head);
+        this._entry._nwNoDrag = true;
+        this._entry.hide();
+        this._entry.clutter_text.connect('activate', () => this._closeEntry(true));
+        this._entry.clutter_text.connect('key-press-event', (_a, ev) => {
+            if (ev.get_key_symbol() === Clutter.KEY_Escape) {
+                this._closeEntry(false);
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+        const body = new St.BoxLayout({vertical: v, x_expand: true, y_expand: true, style_class: 'nw-todo-body'});
+        const count = new St.BoxLayout({vertical: true, style_class: v ? 'nw-todo-count-v' : 'nw-todo-count-h',
+            y_align: v ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER});
+        this._count = label('0', 'nw-dot55 nw-todo-num');
+        this._sub = label('LEFT', 'nw-mono nw-todo-sub nw-faint');
+        count.add_child(this._count);
+        count.add_child(this._sub);
+        body.add_child(count);
+        this._list = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'nw-todo-list'});
+        // every item, scrolled with the wheel or touchpad; no scrollbar, the edges fade instead
+        this._scroll = new St.ScrollView({style_class: 'nw-todo-scroll vfade', x_expand: true, y_expand: true,
+            hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.EXTERNAL, overlay_scrollbars: true});
+        this._scroll.set_child(this._list);
+        body.add_child(this._scroll);
+        col.add_child(body);
+        this.actor.add_child(col);
+        this._render();
+        this._mon = Gio.File.new_for_path(TODO_FILE).monitor_file(Gio.FileMonitorFlags.NONE, null);
+        this._monId = this._mon.connect('changed', (_m, _f, _o, ev) => {
+            if (ev === Gio.FileMonitorEvent.CHANGES_DONE_HINT || ev === Gio.FileMonitorEvent.CREATED || ev === Gio.FileMonitorEvent.DELETED)
+                this._render();
+        });
+        this.every(300, () => this._render());       // a new day clears yesterday's ticked items
+    }
+
+    _render() {
+        if (this.destroyed)
+            return;
+        const items = todoLoad();
+        const open = items.filter(it => !it.done), done = items.filter(it => it.done);
+        this._count.text = String(open.length);
+        this._sub.text = open.length ? 'LEFT' : items.length ? 'ALL DONE' : 'EMPTY';
+        this._list.destroy_all_children();
+        const shown = [...open, ...done];
+        const keep = this._scroll.vadjustment.value;
+        if (!items.length) {
+            this._list.add_child(label('Say “add milk\nto my list”', 'nw-type nw-todo-hint nw-faint'));
+            return;
+        }
+        for (const it of shown) {
+            const row = new St.BoxLayout({style_class: 'nw-todo-row', x_expand: true});
+            row.add_child(new St.Widget({style_class: `nw-todo-dot ${it.done ? 'nw-todo-dot-done' : ''}`,
+                y_align: Clutter.ActorAlign.CENTER}));
+            const t = label(it.text, `nw-type nw-todo-text ${it.done ? 'nw-todo-text-done nw-faint' : ''}`,
+                {x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+            t.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            row.add_child(t);
+            const b = new St.Button({child: row, x_expand: true, style_class: 'nw-todo-btn', can_focus: true});
+            b.connect('clicked', () => this._toggle(it.id));
+            this._list.add_child(b);
+        }
+        // stay where you were scrolled to (a tick re-renders the list)
+        GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            if (!this.destroyed)
+                this._scroll.vadjustment.value = keep;
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    summary() {
+        const items = todoLoad();
+        const open = items.filter(i => !i.done), done = items.filter(i => i.done);
+        return `${open.length} left${open.length ? ': ' + open.map(i => i.text).join('; ') : ''}${done.length ? ` (done today: ${done.map(i => i.text).join('; ')})` : ''}`;
+    }
+
+    _toggle(id) {
+        const all = todoLoad();
+        const it = all.find(x => x.id === id);
+        if (!it)
+            return;
+        it.done = !it.done;
+        it.doneAt = it.done ? Math.floor(Date.now() / 1000) : null;
+        todoSave(all);
+        this._render();
+    }
+
+    activate() {}
+
+    _openEntry() {
+        if (this._grab)
+            return;
+        this._entry.text = '';
+        this._title.hide();
+        this._entry.show();
+        this._grab = Main.pushModal(this.actor, {actionMode: Shell.ActionMode.POPUP});
+        this._entry.grab_key_focus();
+        // the desktop is never held: a click outside the card, Esc, Enter or 20 s without typing lets go
+        this._cap = this.actor.connect('captured-event', (_a, ev) => {
+            const t = ev.type();
+            if (t === Clutter.EventType.KEY_PRESS) {
+                this._arm();
+                return Clutter.EVENT_PROPAGATE;
+            }
+            if (t !== Clutter.EventType.BUTTON_PRESS && t !== Clutter.EventType.TOUCH_BEGIN)
+                return Clutter.EVENT_PROPAGATE;
+            const [x, y] = ev.get_coords();
+            const [bx, by] = this.actor.get_transformed_position();
+            const [bw, bh] = this.actor.get_transformed_size();
+            if (x < bx || y < by || x > bx + bw || y > by + bh) {
+                this._closeEntry(true);
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
+        this._arm();
+    }
+
+    _arm() {
+        if (this._rel)
+            GLib.source_remove(this._rel);
+        this._rel = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 20, () => {
+            this._rel = 0;
+            this._closeEntry(true);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _closeEntry(keep) {
+        if (this._rel) {
+            GLib.source_remove(this._rel);
+            this._rel = 0;
+        }
+        if (this._cap) {
+            this.actor.disconnect(this._cap);
+            this._cap = 0;
+        }
+        if (this._grab) {
+            Main.popModal(this._grab);
+            this._grab = null;
+        }
+        const text = this._entry.text.trim().replace(/\s+/g, ' ').slice(0, 120);
+        this._entry.hide();
+        this._title.show();
+        if (keep && text) {
+            const all = todoLoad();
+            all.push({id: GLib.uuid_string_random().slice(0, 8), text, done: false, added: Math.floor(Date.now() / 1000), doneAt: null});
+            todoSave(all);
+        }
+        this._render();
+    }
+
+    destroy() {
+        if (this._grab)
+            this._closeEntry(false);
+        if (this._monId)
+            this._mon.disconnect(this._monId);
+        this._mon?.cancel();
+        super.destroy();
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /* Manager                                                             */
+
 /* ------------------------------------------------------------------ */
 
 const WIDGET_CLASSES = {
@@ -2244,6 +2484,7 @@ const WIDGET_CLASSES = {
     'performance': PerformanceWidget,
     'glyph': GlyphWidget,
     'wellbeing': WellbeingWidget,
+    'todo': TodoWidget,
 };
 
 // default layout (relative to the top-left of the primary monitor's work area)
@@ -2259,6 +2500,7 @@ const DEFAULT_LAYOUT = {
     'performance': [0, 3 * (SMALL + GAP)],
     'glyph': [WIDE + GAP + SMALL + GAP, 3 * (SMALL + GAP)],
     'wellbeing': [0, 4 * (SMALL + GAP)],
+    'todo': [WIDE + GAP, 4 * (SMALL + GAP)],
 };
 
 /* ------------------------------------------------------------------ */
@@ -2461,6 +2703,15 @@ export default class NothingWidgetsExtension extends Extension {
         this._dbus.export(Gio.DBus.session, DBUS_PATH);
         this._dbusOwner = Gio.bus_own_name_on_connection(Gio.DBus.session, DBUS_NAME, Gio.BusNameOwnerFlags.NONE, null, null);
 
+        // blurred wallpaper behind the app grid, like macOS Launchpad (config launchpadBlur)
+        if (this.config.launchpadBlur !== false) {
+            try {
+                this._launchpad = new LaunchpadBlur();
+            } catch (e) {
+                console.error('nothing-widgets: launchpad blur', e);
+            }
+        }
+
         this._syncScheme();
         this._build();
 
@@ -2485,6 +2736,8 @@ export default class NothingWidgetsExtension extends Extension {
         this._monitor?.cancel();
         this._monitor = null;
         this._closeMenu();
+        this._launchpad?.destroy();
+        this._launchpad = null;
         this._destroyWidgets();
         this._box?.destroy();
         this._box = null;
@@ -2540,6 +2793,7 @@ export default class NothingWidgetsExtension extends Extension {
         if (this._box)
             this._box.style_class = this.dark ? 'nw-dark' : 'nw-light';
         this._widgets.forEach(w => w.themeChanged());
+        this._launchpad?.setDark(sysDark);
 
         if (!this.config.syncThemes)
             return;
@@ -2548,6 +2802,15 @@ export default class NothingWidgetsExtension extends Extension {
         const wantGtk = sysDark ? DARK_THEME : LIGHT_THEME;
         if (gtk.startsWith(DARK_THEME) && gtk !== wantGtk)
             this._iface.set_string('gtk-theme', wantGtk);
+
+        // dot-ui icon themes come in pairs: <name> in dark mode, <name>-Light in light mode
+        const icons = this._iface.get_string('icon-theme');
+        const family = ['Nothing-Mono', 'Nothing-Circle'].find(f => icons === f || icons === `${f}-Light`);
+        if (family) {
+            const wantIcons = sysDark ? family : `${family}-Light`;
+            if (icons !== wantIcons)
+                this._iface.set_string('icon-theme', wantIcons);
+        }
 
         // Shell theme via the User Themes extension
         const ut = this._getUserThemeSettings();
@@ -2620,6 +2883,17 @@ export default class NothingWidgetsExtension extends Extension {
     }
 
     /* ---------- layout ---------- */
+
+    /** [{id, name, text}] for every widget that is on, also the hidden faces of stacks (Ghost reads this). */
+    describe() {
+        return (this._widgets ?? []).map(w => {
+            let text = '';
+            try {
+                text = (w.summary ? w.summary() : labelText(w.actor)) || '';
+            } catch (e) {}
+            return {id: w.id, name: WIDGET_NAMES[w.id] ?? w.id, text: text.slice(0, 400)};
+        }).filter(x => x.text && !['glyph', 'photo', 'clock-large', 'clock-digital', 'clock-analog', 'date'].includes(x.id));
+    }
 
     _destroyWidgets() {
         this._widgets.forEach(w => w.destroy());

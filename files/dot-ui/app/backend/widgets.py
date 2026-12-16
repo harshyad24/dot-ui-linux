@@ -35,6 +35,7 @@ WIDGETS = [
     ('performance', 'Performance', 'CPU, GPU, memory and temperatures', True),
     ('glyph', 'Glyph Matrix', 'Animated dot-matrix glyphs', False),
     ('wellbeing', 'Screen Time', 'Today\'s screen time and top apps', True),
+    ('todo', 'To-do', 'Your list, shared with Lumi: tap to tick, + to add', True),
 ]
 
 DEFAULTS = {
@@ -100,7 +101,7 @@ def _size(cfg, wid, vertical):
         return known
     if wid == 'battery':
         return [SMALL, SMALL] if (cfg.get('layouts') or {}).get('battery') == 'compact' else [WIDE, 246]
-    if wid in ('clock-large', 'weather', 'media', 'photo', 'performance', 'wellbeing'):
+    if wid in ('clock-large', 'weather', 'media', 'photo', 'performance', 'wellbeing', 'todo'):
         return [SMALL, TALL] if vertical else [WIDE, SMALL]
     return [SMALL, SMALL]
 

@@ -36,3 +36,11 @@
 .gpu-app .meta { white-space: normal; }
 .seg { display: flex; gap: 4px; }
 .seg button.on { background: #fff; color: #000; border-color: #fff; }
+
+/* Devices */
+.dev-item { grid-template-columns: 96px 1fr auto; cursor: pointer; }
+.dev-item.on { border-color: #fff; }
+.dev-btn { grid-template-columns: 96px 1fr auto; transition: background .3s; }
+.dev-btn.flash { background: #1d1d1d; }
+.dev-perm { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; margin: 6px 0 4px; }
+.dev-scan { border: 1px solid var(--line2); border-radius: 14px; padding: 10px 16px; margin-bottom: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }

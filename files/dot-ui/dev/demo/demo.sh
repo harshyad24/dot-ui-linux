@@ -4,7 +4,7 @@
 # Like ../harness.sh, but copies your settings (read-only dconf dump) into a private keyfile,
 # enables the dock, and gives the body longer to run. Your live settings are never touched.
 BODY="$1"; OUT="$2"; TMO="${3:-120}"
-UUIDS="user-theme@gnome-shell-extensions.gcampax.github.com nothing-display@local dot-ui@local quick-pages@local cartouche@dabane-ghassan.github.io nothing-widgets@local ${EXTRA_UUIDS:-}"
+UUIDS="user-theme@gnome-shell-extensions.gcampax.github.com nothing-display@local dot-ui@local quick-pages@local nothing-widgets@local ${EXTRA_UUIDS:-}"
 SYS="ubuntu-dock@ubuntu.com tiling-assistant@ubuntu.com"
 case "$OUT" in /*) ;; *) echo "OUTDIR must be absolute"; exit 1;; esac
 rm -rf "$OUT"; T=$(mktemp -d /tmp/dotui-demo.XXXX)
@@ -33,7 +33,7 @@ async function shot(path) {
 function log2(m) { GLib.file_set_contents(OUTDIR + '/log.txt', (globalThis.__l = (globalThis.__l || '') + m + '\n')); }
 export default class { enable() { (async () => { try { await sleep(2500); await run(); } catch (e) { log2('ERR ' + e + '\n' + e.stack); } log2('DONE'); })(); } disable() {} }
 J
-echo "const OUTDIR = '$OUT'; const DEMO = '$HOME/dot-ui/dev/demo';"
+echo "const OUTDIR = '$OUT'; const DEMO = '$HOME/dot-ui/dev/demo'; const TASKS_FILE = '${TASKS_FILE:-}';"
 cat "$BODY"; } > $T/data/gnome-shell/extensions/dotuitest@local/extension.js
 mkdir -p $T/config/glib-2.0/settings
 list=$(for u in $UUIDS $SYS dotuitest@local; do printf "'%s'," $u; done)
@@ -47,7 +47,7 @@ for l in sys.stdin.read().splitlines():
     out.append(l)
 print('\n'.join(out))" > $T/config/glib-2.0/settings/keyfile
 printf "\n[org/gnome/shell]\nenabled-extensions=[%s]\ndisable-user-extensions=false\nwelcome-dialog-last-shown-version='99'\n[org/gnome/desktop/interface]\nenable-hot-corners=false\n" "${list%,}" >> $T/config/glib-2.0/settings/keyfile
-env -i HOME=$HOME PATH=$PATH USER=$USER XDG_CONFIG_HOME=$T/config XDG_DATA_HOME=$T/data XDG_RUNTIME_DIR=$T/run XDG_CACHE_HOME=$T/cache XDG_STATE_HOME=$T/state \
+env -i ${DOTUI_CAM_DIR:+DOTUI_CAM_DIR=$DOTUI_CAM_DIR} GDK_DEBUG=no-portals GTK_USE_PORTAL=0 HOME=$HOME PATH=$PATH USER=$USER XDG_CONFIG_HOME=$T/config XDG_DATA_HOME=$T/data XDG_RUNTIME_DIR=$T/run XDG_CACHE_HOME=$T/cache XDG_STATE_HOME=$T/state \
   XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/gnome:/usr/local/share:/usr/share:/var/lib/snapd/desktop:/var/lib/flatpak/exports/share:$HOME/.local/share/flatpak/exports/share GSETTINGS_BACKEND=keyfile \
   timeout $TMO dbus-run-session -- gnome-shell --headless --wayland --no-x11 --virtual-monitor 1920x1080 > "$OUT/shell.log" 2>&1 &
 pid=$!
