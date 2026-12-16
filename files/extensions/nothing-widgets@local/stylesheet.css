@@ -192,3 +192,29 @@
 .nw-dark .nw-wbh-dot-on  { background-color: rgba(255, 255, 255, 0.9); }
 .nw-light .nw-wbh-dot-on { background-color: rgba(0, 0, 0, 0.85); }
 .nw-wbh-dot-red, .nw-dark .nw-wbh-dot-red, .nw-light .nw-wbh-dot-red { background-color: #D71921; }
+
+/* to-do */
+.nw-todo-head  { height: 26px; }
+.nw-todo-label { font-size: 11px; }
+.nw-todo-add   { padding: 0 8px; border-radius: 9999px; }
+.nw-todo-plus  { font-size: 20px; color: #D71921; }
+.nw-todo-body  { spacing: 14px; padding-top: 4px; }
+.nw-todo-count-h { min-width: 74px; }
+.nw-todo-count-v { padding-bottom: 6px; }
+.nw-todo-num   { font-size: 56px; }
+.nw-todo-sub   { font-size: 10px; }
+.nw-todo-list  { spacing: 2px; }
+.nw-todo-btn   { border-radius: 10px; padding: 3px 4px; }
+.nw-dark .nw-todo-btn:hover  { background-color: rgba(255, 255, 255, 0.08); }
+.nw-light .nw-todo-btn:hover { background-color: rgba(0, 0, 0, 0.06); }
+.nw-todo-row   { spacing: 9px; }
+.nw-todo-dot   { width: 9px; height: 9px; border-radius: 9999px; border: 1.5px solid #888888; }
+.nw-todo-dot-done { background-color: #D71921; border-color: #D71921; }
+.nw-todo-text  { font-size: 13px; }
+.nw-todo-text-done { text-decoration: line-through; }
+.nw-todo-hint  { font-size: 12px; }
+.nw-todo-more  { font-size: 10px; padding: 2px 0 0 22px; }
+.nw-todo-entry { font-size: 13px; border-radius: 9999px; padding: 3px 10px; margin-right: 6px; }
+.nw-dark .nw-todo-entry  { background-color: rgba(255, 255, 255, 0.08); color: #ffffff; caret-color: #D71921; }
+.nw-light .nw-todo-entry { background-color: rgba(0, 0, 0, 0.06); color: #1a1a1a; caret-color: #D71921; }
+.nw-todo-scroll { padding-bottom: 2px; }

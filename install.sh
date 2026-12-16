@@ -46,6 +46,8 @@ MAP=(
   "themes/Nothing-macOS-Light           .themes/Nothing-macOS-Light"
   "icons/WhiteSur-grey                  .local/share/icons/WhiteSur-grey"
   "icons/WhiteSur-cursors               .local/share/icons/WhiteSur-cursors"
+  "icons/Nothing-Circle                 .local/share/icons/Nothing-Circle"
+  "icons/Nothing-Circle-Light           .local/share/icons/Nothing-Circle-Light"
   "fonts/nothing                        .local/share/fonts/nothing"
   "gtk-3.0/gtk.css                      .config/gtk-3.0/gtk.css"
   "gtk-3.0/settings.ini                 .config/gtk-3.0/settings.ini"
@@ -54,13 +56,15 @@ MAP=(
   "extensions/nothing-widgets@local     .local/share/gnome-shell/extensions/nothing-widgets@local"
   "extensions/nothing-display@local     .local/share/gnome-shell/extensions/nothing-display@local"
   "extensions/quick-pages@local         .local/share/gnome-shell/extensions/quick-pages@local"
-  "extensions/cartouche@dabane-ghassan.github.io  .local/share/gnome-shell/extensions/cartouche@dabane-ghassan.github.io"
   "extensions/dot-ui@local           .local/share/gnome-shell/extensions/dot-ui@local"
   "extensions/user-theme@gnome-shell-extensions.gcampax.github.com  .local/share/gnome-shell/extensions/user-theme@gnome-shell-extensions.gcampax.github.com"
   "config/nothing-widgets/config.json   .config/nothing-widgets/config.json"
   "config/nothing-widgets/display.json  .config/nothing-widgets/display.json"
   "config/nothing-widgets/glyphs        .config/nothing-widgets/glyphs"
   "config/dot-ui/gpu.json            .config/dot-ui/gpu.json"
+  "config/dot-ui/ghost.json          .config/dot-ui/ghost.json"
+  "config/dot-ui/notch.json          .config/dot-ui/notch.json"
+  "config/dot-ui/mouse.json          .config/dot-ui/mouse.json"
   "backgrounds                          .local/share/backgrounds"
   "dot-ui/app                        dot-ui/app"
   "dot-ui/README.md                  dot-ui/README.md"
@@ -68,13 +72,21 @@ MAP=(
   "dot-ui/plymouth                   dot-ui/plymouth"
   "dot-ui/plymouth-mac               dot-ui/plymouth-mac"
   "dot-ui/boot                       dot-ui/boot"
+  "dot-ui/notch                      dot-ui/notch"
+  "dot-ui/ghost                      dot-ui/ghost"
+  "dot-ui/office                     dot-ui/office"
+  "dot-ui/libreoffice                dot-ui/libreoffice"
+  "dot-ui/share                 dot-ui/share"
+  "dot-ui/devices                    dot-ui/devices"
+  "dot-ui/icons                      dot-ui/icons"
+  "bin/dotui-notch                   .local/bin/dotui-notch"
+  "llm/start-gpt-oss.sh              llama.cpp/start-gpt-oss.sh"
+  "llm/gpt-oss.desktop               .local/share/applications/gpt-oss.desktop"
+  "dot-ui/devices/dot-ui-mouse.service  .config/systemd/user/dot-ui-mouse.service"
   "applications/org.dotui.Suite.desktop .local/share/applications/org.dotui.Suite.desktop"
-  "cartouche/cartouche                  .local/bin/cartouche"
-  "cartouche/io.github.dabane_ghassan.Cartouche.desktop  .local/share/applications/io.github.dabane_ghassan.Cartouche.desktop"
-  "cartouche/io.github.dabane_ghassan.Cartouche.svg      .local/share/icons/hicolor/scalable/apps/io.github.dabane_ghassan.Cartouche.svg"
 )
 # files that contain the old home folder path
-REWRITE=(".config/nothing-widgets/config.json" ".local/share/applications/org.dotui.Suite.desktop" ".local/share/applications/io.github.dabane_ghassan.Cartouche.desktop")
+REWRITE=(".config/nothing-widgets/config.json" ".local/share/applications/org.dotui.Suite.desktop" ".local/share/applications/gpt-oss.desktop" ".config/systemd/user/dot-ui-mouse.service")
 # dconf files and where they load
 DCONF=(
   "desktop-interface.ini  /org/gnome/desktop/interface/"
@@ -82,7 +94,7 @@ DCONF=(
   "mutter.ini             /org/gnome/mutter/"
   "shell-extensions.ini   /org/gnome/shell/extensions/"
 )
-EXT_UUIDS=(nothing-widgets@local nothing-display@local dot-ui@local quick-pages@local cartouche@dabane-ghassan.github.io user-theme@gnome-shell-extensions.gcampax.github.com)
+EXT_UUIDS=(nothing-widgets@local nothing-display@local dot-ui@local quick-pages@local user-theme@gnome-shell-extensions.gcampax.github.com)
 
 dconf_keys_match() {  # ini, dconf path -> 0 if every key in ini equals the live value
     python3 - "$1" "$2" <<'PY'
@@ -112,6 +124,7 @@ if [ $CHECK = 1 ]; then
     same=0; diff=0
     for m in "${MAP[@]}"; do
         read -r src dst <<<"$m"
+        [ -e "$F/$src" ] || continue          # not shipped in this package (made locally or kept private)
         if [ ! -e "$H/$dst" ]; then err "missing   ~/$dst"; diff=$((diff+1)); continue; fi
         if printf '%s\n' "${REWRITE[@]}" | grep -qx "$dst"; then
             if sed "s#$SRC_HOME#$H#g" "$F/$src" | cmp -s - "$H/$dst"; then same=$((same+1)); else warn "different ~/$dst"; diff=$((diff+1)); fi
@@ -160,6 +173,11 @@ if [ ${#missing[@]} -gt 0 ]; then
     warn "  sudo apt install ${missing[*]}"
     warn "Install them afterwards; everything else works without them."
 else ok "all needed Ubuntu packages are present"; fi
+opt=()
+for p in python3-uno python3-pil gir1.2-ecal-2.0; do
+    dpkg -s "$p" >/dev/null 2>&1 || opt+=("$p")
+done
+[ ${#opt[@]} -gt 0 ] && warn "For Lumi in LibreOffice (chat, charts, calendar tool) also: sudo apt install ${opt[*]}"
 command -v nvidia-smi >/dev/null && ok "NVIDIA driver present (GPU tile + performance widget GPU stats)" \
     || warn "No NVIDIA driver: the GPU tile shows Intel only. Install the driver from 'Additional Drivers' if this PC has an NVIDIA GPU."
 
@@ -226,6 +244,7 @@ if [ -d "$H/fusion-os" ] || [ -d "$H/.local/share/gnome-shell/extensions/fusion-
 fi
 for m in "${MAP[@]}"; do
     read -r src dst <<<"$m"
+    [ -e "$F/$src" ] || { warn "not in this package, skipped: $src"; continue; }
     run mkdir -p "$(dirname "$H/$dst")"
     case "$src" in
         fonts/*|backgrounds)   # merge: keep fonts/wallpapers you already have (e.g. Nothing fonts not shipped here)
@@ -260,8 +279,24 @@ if [ $DATA = 1 ] && [ -f "$F/data/wellbeing.db" ]; then
     run chmod 600 "$H/.local/share/dot-ui/wellbeing.db"
     ok "Wellbeing history and limits restored"
 fi
+if [ $DATA = 1 ]; then      # to-do list, notes, tray + icon choices, Share name/devices
+    run mkdir -p "$H/.local/share/dot-ui" "$H/.config/dot-ui"
+    for j in todo notes circle-icons tray; do
+        [ -f "$F/data/$j.json" ] && run cp "$F/data/$j.json" "$H/.local/share/dot-ui/$j.json"
+    done
+    [ -f "$F/data/share.json" ] && run cp "$F/data/share.json" "$H/.config/dot-ui/share.json"
+    ok "to-do, notes and Share settings restored"
+fi
 run fc-cache -f "$H/.local/share/fonts" >/dev/null
 ok "files installed"
+# the circle app icons are made on each computer from its own installed apps (other makers' logos are not shipped)
+if [ ! -d "$F/icons/Nothing-Circle" ] && [ -f "$H/dot-ui/icons/make-circle-icons.py" ]; then
+    if python3 -c 'import PIL' 2>/dev/null; then
+        run python3 "$H/dot-ui/icons/make-circle-icons.py" --install >/dev/null && ok "circle app icons made from this computer's apps (undo: make-circle-icons.py --uninstall)"
+    else
+        warn "circle app icons need Pillow: sudo apt install python3-pil, then python3 ~/dot-ui/icons/make-circle-icons.py --install"
+    fi
+fi
 
 # ------------------------------------------------------------------ snap apps + VS Code
 say "5/7 Window-button style for snap apps (Brave, Steam, Thunderbird…)"
@@ -335,5 +370,7 @@ cat <<EOM
    • Weather city / photo folder: right-click a widget → Widget Settings….
    • Quick Settings (top-right): Display, Storage, Wellbeing, GPU tiles.
    • Super+P: display switcher.
+   • Lumi (AI, GPT-OSS on this computer): F5. Needs llama.cpp + the model first: see the README, "Setup guide".
+   • Lumi for LibreOffice: the sparkle button on Writer, Calc and Impress documents.
   Undo everything: ${BK/#$H/~}/restore.sh
 EOM

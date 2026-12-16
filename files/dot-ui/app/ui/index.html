@@ -18,6 +18,10 @@
       <a href="#wellbeing" data-page="wellbeing"><span class="dot"></span>Wellbeing</a>
       <a href="#gpu" data-page="gpu"><span class="dot"></span>GPU</a>
       <a href="#widgets" data-page="widgets"><span class="dot"></span>Widgets</a>
+      <a href="#notch" data-page="notch"><span class="dot"></span>Notch</a>
+      <a href="#ghost" data-page="ghost"><span class="dot"></span>Lumi</a>
+      <a href="#share" data-page="share"><span class="dot"></span>Share</a>
+      <a href="#devices" data-page="devices"><span class="dot"></span>Devices</a>
     </nav>
     <div class="rail-foot" id="rail-foot">Local only · nothing leaves this computer</div>
   </aside>
@@ -29,12 +33,19 @@
 <script src="wellbeing.js"></script>
 <script src="gpu.js"></script>
 <script src="widgets.js"></script>
+<script src="assistant.js"></script>
+<script src="devices.js"></script>
+<script src="notch.js"></script>
 <script>
 const PAGES = {
   storage: () => Storage.mount(document.getElementById('main')),
   wellbeing: m => Wellbeing.mount(m),
   gpu: m => Gpu.mount(m),
   widgets: m => Widgets.mount(m),
+  notch: m => NotchPage.mount(m),
+  ghost: m => GhostPage.mount(m),
+  share: m => SharePage.mount(m),
+  devices: m => Devices.mount(m),
 };
 let current = null;
 function route() {

@@ -1,5 +1,6 @@
 #!/bin/bash
 # Re-collects every customization from THIS computer into ./files (run any time you change something).
+# 2026-12-17: adds Lumi for LibreOffice (~/dot-ui/office). 2026-12-16 backup: adds the notch, Ghost + Writing Tools, LibreOffice add-on, Share, Devices, Nothing-Circle icons, GPT-OSS launcher; Cartouche dropped (removed).
 # Read-only on the system: it only copies files and reads settings.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -20,6 +21,8 @@ copy .themes/Nothing-macOS                        themes/Nothing-macOS
 copy .themes/Nothing-macOS-Light                  themes/Nothing-macOS-Light
 copy .local/share/icons/WhiteSur-grey             icons/WhiteSur-grey
 copy .local/share/icons/WhiteSur-cursors          icons/WhiteSur-cursors
+copy .local/share/icons/Nothing-Circle            icons/Nothing-Circle
+copy .local/share/icons/Nothing-Circle-Light      icons/Nothing-Circle-Light
 copy .local/share/fonts/nothing                   fonts/nothing
 rm -f "$N/fonts/nothing/.uuid"
 
@@ -30,7 +33,7 @@ for v in 3.0 4.0; do
 done
 
 echo "[GNOME Shell extensions]"
-for e in nothing-widgets@local nothing-display@local dot-ui@local quick-pages@local cartouche@dabane-ghassan.github.io user-theme@gnome-shell-extensions.gcampax.github.com; do
+for e in nothing-widgets@local nothing-display@local dot-ui@local quick-pages@local user-theme@gnome-shell-extensions.gcampax.github.com; do
     copy .local/share/gnome-shell/extensions/$e   extensions/$e
 done
 find "$N/extensions" -name '__pycache__' -prune -exec rm -rf {} +
@@ -51,20 +54,44 @@ copy .config/nothing-widgets/display.json         config/nothing-widgets/display
 copy .config/nothing-widgets/glyphs               config/nothing-widgets/glyphs
 # glyphs of copyrighted characters stay on this computer, never in the package
 rm -f "$N/config/nothing-widgets/glyphs/"{deadpool,shrek,spiderman,pacman-1,discord-spinner,steam-big-pic}.json
-copy .config/dot-ui/gpu.json                   config/dot-ui/gpu.json
+for j in gpu ghost notch mouse office-ai; do copy .config/dot-ui/$j.json config/dot-ui/$j.json; done
 
 echo "[wallpapers]"
 copy .local/share/backgrounds                     backgrounds
 
-echo "[DOT-UI suite: Storage / Wellbeing / GPU backend + UI]"
+echo "[DOT-UI suite: app, notch, Ghost, Writing Tools, LibreOffice add-on, Share, Devices, boot]"
 mkdir -p "$N/dot-ui"
-for d in app README.md reference plymouth plymouth-mac boot dev; do copy dot-ui/$d dot-ui/$d; done
+for d in app README.md reference plymouth plymouth-mac boot dev notch ghost office libreoffice share devices icons previews backups; do
+    copy dot-ui/$d dot-ui/$d
+done
 find "$N/dot-ui" -name '__pycache__' -prune -exec rm -rf {} +
+# rebuildable or throwaway: Ghost's Python venv (its package list is kept instead), film scratch, LibreOffice test profiles
+if [ -x "$H/dot-ui/ghost/.venv/bin/pip" ]; then
+    "$H/dot-ui/ghost/.venv/bin/pip" freeze > "$N/dot-ui/ghost/requirements.txt" 2>/dev/null && echo "  + ghost/requirements.txt (venv package list)"
+fi
+rm -rf "$N/dot-ui/ghost/.venv" "$N/dot-ui/dev/libreoffice/film-data" "$N/dot-ui/dev/libreoffice/film-out" \
+       "$N/dot-ui/dev/office/film-data" "$N/dot-ui/dev/ytdlp"
+# test screenshots and films are rebuilt by the tests: only the private backup keeps them (PUBLIC=1 drops them)
+if [ "${PUBLIC:-0}" = 1 ]; then
+    find "$N/dot-ui/dev" -type d \( -name '*-out' -o -name 'film-data' -o -name 'preview' \) -prune -exec rm -rf {} +
+    rm -rf "$N/dot-ui/backups" "$N/dot-ui/previews"
+fi
+find "$N/dot-ui/dev" -name '*.real' -delete
 copy .local/share/applications/org.dotui.Suite.desktop applications/org.dotui.Suite.desktop
-# Cartouche (Dynamic Island) command + launcher + icon
-copy .local/bin/cartouche                                         cartouche/cartouche
-copy .local/share/applications/io.github.dabane_ghassan.Cartouche.desktop  cartouche/io.github.dabane_ghassan.Cartouche.desktop
-copy .local/share/icons/hicolor/scalable/apps/io.github.dabane_ghassan.Cartouche.svg  cartouche/io.github.dabane_ghassan.Cartouche.svg
+copy .local/bin/dotui-notch                       bin/dotui-notch
+
+echo "[GPT-OSS launcher (llama.cpp itself and the model weights are not copied: rebuild/download)]"
+copy llama.cpp/start-gpt-oss.sh                   llm/start-gpt-oss.sh
+copy .local/share/applications/gpt-oss.desktop    llm/gpt-oss.desktop
+( cd "$H/llama.cpp" 2>/dev/null && git rev-parse HEAD > "$N/llm/llama.cpp-commit" 2>/dev/null ) || true
+copy llama.cpp/inspect_config.py                  llm/inspect_config.py
+copy llama.cpp/inspect_model.py                   llm/inspect_model.py
+# Ghost's voice input: whisper.cpp (build it again; models re-download) - keep which version it was
+( cd "$H/whisper.cpp" 2>/dev/null && git rev-parse HEAD > "$N/llm/whisper.cpp-commit" 2>/dev/null && echo "  + whisper.cpp version" ) || true
+ls "$H/whisper.cpp/models" 2>/dev/null | grep '^ggml-.*\.bin$' > "$N/llm/whisper-models.txt" || true
+# the mouse remapper's user service + udev rule are kept in dot-ui/devices (the rule goes to /etc/udev/rules.d with pkexec)
+cmp -s "$H/.config/systemd/user/dot-ui-mouse.service" "$N/dot-ui/devices/dot-ui-mouse.service" || echo "  ! dot-ui-mouse.service changed: copy it into ~/dot-ui/devices"
+cmp -s /etc/udev/rules.d/70-dot-ui-mouse.rules "$N/dot-ui/devices/70-dot-ui-mouse.rules" || echo "  ! 70-dot-ui-mouse.rules changed: copy it into ~/dot-ui/devices"
 
 echo "[personal data: Wellbeing history + limits (restored only with --with-data)]"
 if [ -f "$H/.local/share/dot-ui/wellbeing.db" ]; then
@@ -72,6 +99,9 @@ if [ -f "$H/.local/share/dot-ui/wellbeing.db" ]; then
     python3 -c "import sqlite3,sys; s=sqlite3.connect(sys.argv[1]); d=sqlite3.connect(sys.argv[2]); s.backup(d)" \
         "$H/.local/share/dot-ui/wellbeing.db" "$N/data/wellbeing.db" && echo "  + wellbeing.db (consistent snapshot)"
 fi
+mkdir -p "$N/data"
+for j in todo notes circle-icons tray; do copy .local/share/dot-ui/$j.json data/$j.json; done
+copy .config/dot-ui/share.json               data/share.json
 
 echo "[GNOME settings (dconf)]"
 mkdir -p "$N/dconf"
@@ -110,12 +140,26 @@ print('  + VS Code:', tweaks or 'none')
 PY
 
 # replace this computer's home folder with a placeholder: the package never carries a username
-for f in config/nothing-widgets/config.json applications/org.dotui.Suite.desktop cartouche/io.github.dabane_ghassan.Cartouche.desktop; do
+for f in config/nothing-widgets/config.json applications/org.dotui.Suite.desktop llm/gpt-oss.desktop dot-ui/devices/dot-ui-mouse.service; do
     [ -f "$N/$f" ] && sed -i "s#$H#/home/USER#g" "$N/$f"
 done
 echo /home/USER > "$N/SOURCE_HOME"
 date -Iseconds > "$N/BACKUP_DATE"
 gnome-shell --version 2>/dev/null > "$N/GNOME_VERSION" || true
 ( cd "$N" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
+# the GitHub copy lists only files that are published (no names of personal or local-only files)
+if [ "${PUBLIC:-0}" = 1 ] && git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1; then
+    python3 - "$N/SHA256SUMS" "$HERE" <<'PY'
+import subprocess, sys
+p, repo = sys.argv[1], sys.argv[2]
+lines = open(p).read().splitlines()
+paths = ['files/' + l.split('  ', 1)[1][2:] for l in lines]
+ign = set(subprocess.run(['git', '-C', repo, 'check-ignore', '--no-index', '--stdin'], input='\n'.join(paths),
+                         capture_output=True, text=True).stdout.splitlines())
+keep = [l for l, q in zip(lines, paths) if q not in ign]
+open(p, 'w').write('\n'.join(keep) + '\n')
+print(f'  SHA256SUMS: {len(keep)} published files ({len(lines) - len(keep)} local-only left out)')
+PY
+fi
 rm -rf "$F"; mv "$N" "$F"
 du -sh "$F" | awk '{print "Done: " $1 " in files/"}'

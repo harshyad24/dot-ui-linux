@@ -1,0 +1,2 @@
+# DOT-UI Devices: lets the signed-in user read this mouse (all of its own input nodes) for button scanning and remapping.
+ACTION=="add|change", SUBSYSTEM=="input", KERNEL=="event*", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="0099", TAG+="uaccess"

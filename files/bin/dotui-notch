@@ -1,0 +1,18 @@
+#!/bin/sh
+# dotui-notch: talk to the dot-ui notch.
+#   dotui-notch open [home|tray|music|calendar|focus|prompter|clipboard|terminal] | close | toggle
+#   dotui-notch timer start|stop SECONDS     dotui-notch focus start|stop|skip
+#   dotui-notch peek TITLE [BODY] [ICON]     dotui-notch tray FILE...     dotui-notch state
+c() { gdbus call --session --dest org.dotui.Notch --object-path /org/dotui/Notch --method org.dotui.Notch."$@"; }
+cmd=$1; [ $# -gt 0 ] && shift
+case $cmd in
+  open) c Open "${1:-home}" ;;
+  close) c Close ;;
+  toggle) c Toggle ;;
+  timer) c Timer "${1:-start}" "${2:-300}" ;;
+  focus) c Focus "${1:-start}" ;;
+  peek) c Peek "$1" "${2:-}" "${3:-}" ;;
+  tray) a="["; for f in "$@"; do p=$(realpath -- "$f"); a="$a'$(printf %s "$p" | sed "s/'/\\\\'/g")',"; done; c AddToTray "${a%,}]" ;;
+  state) c State ;;
+  *) sed -n '2,5p' "$0"; exit 1 ;;
+esac

@@ -1,0 +1,58 @@
+26 questions written
+window libreoffice-calc tables.ods — LibreOffice Calc
+4.1s  Ghost · Formula from words · LibreOffice Calc + GPT-OSS on this laptop
+7.2s  Sales: 3000 rows × 12 columns · Grades · People (text, dates) · a report whose table starts at row 16
+10.7s  1/26 · Sales · “total revenue”
+23.0s ok =SUM(J2:J3001)  →  13456925.3   · 10.4 s
+26.2s  2/26 · Sales · “total revenue in the North region”
+35.5s ok =SUMIF(C2:C3001;"North";J2:J3001)  →  3107072.84   · 7.3 s
+38.7s  3/26 · Sales · “average units per order for Laptop”
+47.0s ok =AVERAGEIF(E2:E3001;"Laptop";G2:G3001)  →  10.8658743633277   · 6.3 s
+50.2s  4/26 · Sales · “revenue from Phone orders in the East region”
+58.2s ok =SUMIFS(J2:J3001; C2:C3001; "East"; E2:E3001; "Phone")  →  1001669.61   · 6.0 s
+61.4s  5/26 · Sales · “number of orders that got a discount”
+67.7s ok =COUNTIF(I2:I3001;">0")  →  1205   · 4.3 s
+70.9s  6/26 · Sales · “the biggest revenue of a single order”
+76.7s ok =MAX(J2:J3001)  →  19261.4   · 3.8 s
+79.9s  7/26 · Sales · “date of the most recent order”
+85.9s ok =MAX(B2:B3001)  →  2026-06-30   · 4.0 s
+89.1s  8/26 · Sales · “total revenue for orders in March 2026”
+98.6s ok =SUMIFS(J2:J3001; B2:B3001; ">=2026-03-01"; B2:B3001; "<=2026-03-31")  →  2144973.81   · 7.5 s
+101.8s  9/26 · Sales · “which product was order 2500”
+109.3s ok =VLOOKUP(2500; A2:J3001; 5; 0)  →  Headset   · 5.5 s
+112.6s  10/26 · Sales · “how many different sales reps there are”
+119.3s ok =COUNTA(UNIQUE(D2:D3001))  →  8   · 4.8 s
+122.5s  11/26 · Sales · “total revenue of Computers category orders by Asha”
+132.0s ok =SUMIFS(J2:J3001;F2:F3001;"Computers";D2:D3001;"Asha")  →  867504.06   · 7.5 s
+135.3s  12/26 · Sales · “number of returned orders”
+142.5s bad =COUNTIF(I2:I3001;">0")  →  1205   (right answer: 304)   · 5.3 s
+147.0s  13/26 · Sales · “total profit, which is revenue minus cost”
+158.0s bad =SUM(J2:J3001)-SUMPRODUCT(G2:G3001;H2:H3001;(1-I2:I3001))  →  0.054500000551343   (right answer: 4,416,881.04)   · 9.0 s
+162.6s  14/26 · Sales · “High if this order’s revenue is over 5000, otherwise Low”
+170.1s ok =IF(J2>5000;"High";"Low")  →  Low   · 5.5 s
+173.3s  15/26 · Sales · “a list of the unique regions”
+180.1s bad =UNIQUE(C2:C3001)  →  North   (right answer: North / South / West / East)   · 4.8 s
+184.6s  16/26 · Grades · “class average in Math”
+189.8s ok =AVERAGE(B2:B41)  →  75.35   · 3.3 s
+193.1s  17/26 · Grades · “how many students scored above 90 in Science”
+200.5s ok =COUNTIF(C2:C41;">90")  →  9   · 5.5 s
+203.9s  18/26 · Grades · “letter grade for this student’s average of all subjects: A if 90 or more, B if 80 or more, C if 70 or more, otherwise F”
+217.0s ok =IF(AVERAGE(B2:F2)>=90;"A";IF(AVERAGE(B2:F2)>=80;"B";IF(AVERAGE(B2:…  →  C   · 11.3 s
+220.2s  19/26 · Grades · “rank of the first student in Math, highest score is 1”
+227.6s ok =RANK(B2;$B$2:$B$41;0)  →  14   · 5.3 s
+230.8s  20/26 · Grades · “name of the student with the highest English score”
+238.7s ok =INDEX(A2:A41;MATCH(MAX(D2:D41);D2:D41;0))  →  Leo   · 6.0 s
+242.1s  21/26 · People · “full name of this person, first and last with a space”
+248.0s ok = A2 & " " & B2  →  Dan Smith   · 4.0 s
+251.3s  22/26 · People · “the domain of this person’s email (the part after @)”
+259.5s ok =MID(C2;FIND("@";C2)+1;LEN(C2)-FIND("@";C2))  →  school.edu   · 6.3 s
+262.8s  23/26 · People · “how many people live in Pune”
+268.3s ok =COUNTIF(D2:D501;"Pune")  →  102   · 3.5 s
+271.5s  24/26 · People · “how many people joined in 2025”
+278.4s ok =SUMPRODUCT(--(YEAR(E2:E501)=2025))  →  128   · 5.0 s
+281.6s  25/26 · Report · “total Amount of all items”
+288.4s ok =SUM(B2:B216)  →  528124   · 4.8 s
+291.6s  26/26 · Report · “number of items with status Paid”
+298.4s bad =COUNTIF(G2:G216;"Paid")  →  0   (right answer: 140)   · 4.8 s
+303.0s  22 of 26 formulas right · 292 s in all
+DONE
