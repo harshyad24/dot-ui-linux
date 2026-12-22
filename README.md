@@ -704,7 +704,9 @@ Planned next, not in this version:
 
 ## Credits & licences
 
-Full licence texts are in [`LICENSES/`](LICENSES).
+The parts made for this setup are free software under the **GNU General Public License v3.0 or later**
+([`LICENSE`](LICENSE)): you may use, change and share them, and a changed version you share must stay under the
+same licence. Parts made by others keep their own licences, listed below; their full texts are in [`LICENSES/`](LICENSES).
 
 | Part | Source | Licence |
 |---|---|---|
@@ -725,7 +727,7 @@ Full licence texts are in [`LICENSES/`](LICENSES).
 | Voice: onnx-asr, Silero VAD, Parakeet TDT (not included, downloaded) | [istupakov/onnx-asr](https://github.com/istupakov/onnx-asr), [snakers4/silero-vad](https://github.com/snakers4/silero-vad), [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | MIT, MIT, CC-BY-4.0 |
 | Studio models: IS-Net (rembg), MobileSAM, LaMa, Real-ESRGAN (not included, downloaded) | [danielgatis/rembg](https://github.com/danielgatis/rembg), [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | Apache-2.0, Apache-2.0, Apache-2.0, BSD-3-Clause |
 | Lyrics | [lrclib.net](https://lrclib.net) | free API |
-| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio and its icon, Theme page, Glass UI, dot-lock lock screen, login-screen kit, mouse remapper, boot splash & chime, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | |
+| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio and its icon, Theme page, Glass UI, dot-lock lock screen, login-screen kit, mouse remapper, boot splash & chime, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | GPL-3.0-or-later ([`LICENSE`](LICENSE)) |
 
 **Glyph Museum glyphs.** The 8 imported glyphs in `files/config/nothing-widgets/glyphs/` are community
 designs from [Glyph Museum](https://glyphmuseum.com); each file links to its post. Thanks to their authors:
