@@ -6,39 +6,10 @@ Design source: `reference/DOT-UI — Boot Animation.html` (the approved prototyp
 
 | # | Module | Status |
 |---|--------|--------|
-| 1 | Cinematic boot animation (Plymouth) | built + tested; **uninstalled at user request** (stock splash restored) |
+| 1 | Boot animation (Plymouth) | removed 2026-12-22 at user request; Ubuntu's own boot screen |
 | 2 | Storage Manager | built + tested — Quick Settings tile + details page |
 | 3 | Digital Wellbeing | built + tested — Quick Settings tile + details page |
 | 4 | NVIDIA GPU Manager | built + tested — Quick Settings tile + details page |
-
-## 1 · Boot animation — `plymouth/`
-
-A Plymouth **script** theme that recreates the prototype: black screen → official Ubuntu
-Circle of Friends (Yaru `distributor-logo`, white) wipes on and its nodes pop → Glyph
-rings draw on and slowly counter-rotate, a sweep arc makes two turns, the tick ring
-fades in clockwise → `DOT-UI` types out with a blinking cursor → the 96-dot
-loader fills with **real boot progress** (Plymouth's estimate), status `INITIALISING` → `READY`.
-Shutdown/restart show `SHUTTING DOWN` / `RESTARTING` with a circling comet.
-Password / question prompts and fsck messages are handled, so nothing is hidden.
-
-The prototype's 14 s timeline is compressed to ~3 s (an NVMe boot shows the splash only
-for a few seconds); geometry, colours, fonts and easing are the prototype's.
-Assets are rendered for 1080p and scaled once at boot for other resolutions
-(letterboxed 16:9 like the prototype — tested at 1920×1080 and 3440×1440).
-
-```sh
-cd ~/dot-ui/plymouth
-./preview.sh            # watch it in a window (no root, nothing installed)
-./preview.sh shutdown
-sudo ./install.sh --check   # dry run
-sudo ./install.sh           # install + rebuild initramfs, then reboot
-sudo ./restore.sh           # back to the stock Ubuntu splash
-```
-
-- Rebuild assets after editing: `python3 gen_assets.py` (uses `render_vector.js` via gjs for the logo/typography).
-- Logic lives in `script_body.script`; the generator prepends asset constants to make `dot-ui/dot-ui.script`.
-- GRUB and the kernel command line are untouched (`quiet splash` is already Ubuntu's default).
-- If the splash ever fails, Plymouth falls back to its text/details view; boot is not affected.
 
 ## 2 · Storage Manager — `app/`
 

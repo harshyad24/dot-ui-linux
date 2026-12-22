@@ -68,8 +68,6 @@ MAP=(
   "dot-ui/app                        dot-ui/app"
   "dot-ui/README.md                  dot-ui/README.md"
   "dot-ui/reference                  dot-ui/reference"
-  "dot-ui/plymouth                   dot-ui/plymouth"
-  "dot-ui/plymouth-mac               dot-ui/plymouth-mac"
   "dot-ui/boot                       dot-ui/boot"
   "dot-ui/notch                      dot-ui/notch"
   "dot-ui/ghost                      dot-ui/ghost"

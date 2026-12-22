@@ -75,7 +75,7 @@ copy .local/share/backgrounds                     backgrounds
 
 echo "[DOT-UI suite: app, notch, Ghost, Writing Tools, LibreOffice add-on, Share, Devices, Studio, boot]"
 mkdir -p "$N/dot-ui"
-for d in app README.md reference plymouth plymouth-mac boot dev notch ghost office libreoffice share studio devices icons login-screen previews backups; do
+for d in app README.md reference boot dev notch ghost office libreoffice share studio devices icons login-screen previews backups; do
     copy dot-ui/$d dot-ui/$d
 done
 find "$N/dot-ui" -name '__pycache__' -prune -exec rm -rf {} +

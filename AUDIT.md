@@ -39,8 +39,7 @@ whether it is in the backup, and where it lives.
 | ✔ | `~/llama.cpp/start-gpt-oss.sh`, `~/.local/share/applications/gpt-oss.desktop` | GPT-OSS chat launcher |
 | ✖ | `~/llama.cpp`, `~/stable-diffusion.cpp`, `~/whisper.cpp` builds, `~/models/`, `~/.cache/huggingface` | built / downloaded by the Setup guide |
 | ✖ | `~/Pictures/Lumi/` | pictures Lumi made: yours, never packaged |
-| ✔ | `~/dot-ui/app`, `README.md`, `reference/`, `plymouth/` | DOT-UI backend + UI, old boot-splash source |
-| ✔ | `~/dot-ui/plymouth-mac/` | Ubuntu-logo boot splash: theme, assets, `install.sh`/`restore.sh` |
+| ✔ | `~/dot-ui/app`, `README.md`, `reference/` | DOT-UI backend + UI |
 | ✔ | `~/dot-ui/boot/fast-boot.sh` | GRUB fast boot (`--undo` to remove) |
 | ✔ | `~/dot-ui/dev/` | headless tests and film scripts (their screenshots, films and disk scripts are not in the GitHub copy) |
 | ✔ | `~/.local/share/applications/org.dotui.Suite.desktop` | hidden launcher |
@@ -62,13 +61,9 @@ whether it is in the backup, and where it lives.
 |---|---|
 | NVIDIA 620 open driver, HWE kernel, restricted addons | from the Ubuntu installer |
 | `systemd-container` package (3 Dec) | installed for headless testing, not needed by the desktop |
-| DOT-UI Plymouth splash | installed then removed at your request; source kept |
+| Boot splashes (DOT-UI, then Ubuntu-logo with startup sound) | both installed earlier, removed 22 Dec at your request; Ubuntu's own boot screen is back. Sources kept privately in `~/dot-ui/backups/` |
 | `/etc/grub.d/99_fast_boot` (5 Dec) | hides the GRUB menu (Esc shows it); from `~/dot-ui/boot/fast-boot.sh` |
-| `/usr/share/plymouth/themes/ubuntu-mac` + default-theme alternative | Ubuntu-logo boot splash (installed under that folder name); old settings in `/var/backups/ubuntu-mac-splash` |
 | `/usr/local/share/dot-ui/gdm-theme.gresource` + `gdm-theme.gresource` alternative (22 Dec) | login-screen picture, from `~/dot-ui/login-screen/install.sh`; `undo.sh` goes back to Ubuntu's |
-| `/etc/systemd/system/ubuntu-mac-chime.service`, `/usr/local/lib/ubuntu-mac/` (`chime.sh`, `finish.sh`), `/usr/share/sounds/ubuntu-mac/` | moves the boot bar in real time (never delays boot) |
-| `/etc/systemd/system/gdm.service.d/ubuntu-mac-finish.conf` | gdm glides the bar to 100 % right before the login screen |
-| `/etc/ubuntu-mac/no-chime` | boot sound off (your request) |
 | `/etc/udev/rules.d/70-dot-ui-mouse.rules` | only if you give the mouse remapper permission (pkexec) |
 | CUDA 13.5 toolkit in `/usr/local/cuda-13.5` | for building llama.cpp / stable-diffusion.cpp |
 | `ec_sys` keyboard test | module unloaded, EC value restored; nothing persists |

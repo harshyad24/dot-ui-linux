@@ -10,7 +10,7 @@ the **dot-ui notch** (one island for music, timers, calendar, camera and files),
 that runs entirely on your own computer (GPT-OSS 20B, optional), **Writing Tools** in any app,
 **Lumi for LibreOffice** (chat, charts, documents and slides with AI pictures), **Studio**, a photo editor with
 offline AI tools, **Share** with Android phones,
-a **custom lock screen** (your picture, widgets), a mouse button remapper, an optional boot splash, and the GNOME
+a **custom lock screen** (your picture, widgets), a mouse button remapper, and the GNOME
 settings that tie them together. App icons are Ubuntu's own.
 
 The AI parts are optional and need an NVIDIA graphics card with 6 GB or more; everything else works without them.
@@ -167,7 +167,9 @@ opened GNOME's "Power Off in 60 seconds" window. The power button is now set to 
 (`power-button-action = nothing`); shut down from the system menu.
 
 **Removed:** the app icon skins (circle and tile icons). App icons are Ubuntu's own (Yaru); the WhiteSur icon theme
-is no longer shipped.
+is no longer shipped. The custom boot splash and its startup sound are removed too: the computer starts with
+Ubuntu's own boot screen. If you installed the splash earlier, `sudo ~/dot-ui/plymouth-mac/restore.sh` brings
+Ubuntu's back (updating leaves that folder in place).
 
 ### v3.2 · 20 Dec 2026
 **Lumi for LibreOffice: a Design step.** Lumi can now format a document as well as write it.
@@ -384,9 +386,8 @@ No git? Download the ZIP from the green **Code** button on GitHub, extract it, a
 6. Optional extras that need `sudo` (the installer never uses sudo itself):
    ```bash
    sudo ~/dot-ui/boot/fast-boot.sh           # boot straight to Ubuntu, no GRUB menu (tap Esc for Windows)
-   sudo ~/dot-ui/plymouth-mac/install.sh     # black boot splash with the Ubuntu logo (silent; --with-chime adds a sound)
    ```
-   Undo: `sudo ~/dot-ui/boot/fast-boot.sh --undo`, `sudo ~/dot-ui/plymouth-mac/restore.sh`.
+   Undo: `sudo ~/dot-ui/boot/fast-boot.sh --undo`.
 
 ---
 
@@ -492,7 +493,6 @@ pkexec cp ~/dot-ui/devices/70-dot-ui-mouse.rules /etc/udev/rules.d/ && pkexec ud
 systemctl --user enable --now dot-ui-mouse.service
 # boot extras
 sudo ~/dot-ui/boot/fast-boot.sh
-sudo ~/dot-ui/plymouth-mac/install.sh
 # your lock picture behind the login screen (rebuild after changing the picture or after Ubuntu theme updates)
 python3 ~/dot-ui/login-screen/make.py && pkexec bash ~/dot-ui/login-screen/install.sh
 pkexec bash ~/dot-ui/login-screen/undo.sh          # Ubuntu's own login screen again
@@ -559,7 +559,7 @@ folder (nothing is installed).
 | Share, mouse remapper | `~/dot-ui/share/`, `~/dot-ui/devices/` |
 | Studio photo editor (its AI models: `~/models/studio`, `~/models/rembg`) | `~/dot-ui/studio/`, menu entry *Studio* |
 | GPT-OSS launcher (chat in the browser, port 8080) | `~/llama.cpp/start-gpt-oss.sh`, menu entry *GPT-OSS Chat* |
-| Boot extras (need `sudo`, see step 6 above) | `~/dot-ui/boot/` (fast boot), `~/dot-ui/plymouth-mac/` (Ubuntu-logo splash) |
+| Boot extras (need `sudo`, see step 6 above) | `~/dot-ui/boot/` (fast boot) |
 | Wellbeing history (only with `--with-data`) | `~/.local/share/dot-ui/wellbeing.db` |
 
 Paths in the package use the placeholder `/home/USER`; the installer rewrites them to your
@@ -589,8 +589,7 @@ home folder.
 * **Weather**: right-click → Widget Settings (dot-ui → Widgets) to set your city, or right-click →
   *Use My Location* to follow your position (needs Settings → Privacy → Location Services on).
   *Hide Forecast* gives the small card back. Uses open-meteo.com.
-* **Boot splash**: `~/dot-ui/plymouth-mac` uses the Ubuntu logo and scales to any screen.
-  `fast-boot.sh` is only useful on dual-boot PCs (it hides the GRUB menu that Windows forces on).
+* **Fast boot**: `fast-boot.sh` is only useful on dual-boot PCs (it hides the GRUB menu that Windows forces on).
 * **Keyboard (MSI GF65)**: single-zone red backlight on a firmware that `msi-ec` doesn't
   support. Only Fn brightness works, so nothing is installed for it. For effects, use
   the Razer mouse with OpenRazer/Polychromatic.
@@ -602,9 +601,9 @@ home folder.
 | Thing | Why |
 |---|---|
 | NVIDIA driver, kernel | The Ubuntu installer handles them ("third-party software"). |
-| GRUB fast boot, boot splash, login-screen picture | Need `sudo`/your password, so `install.sh` only copies them. Run them yourself (Fresh install, step 6; Setup guide, Part 3). |
+| GRUB fast boot, login-screen picture | Need `sudo`/your password, so `install.sh` only copies them. Run them yourself (Fresh install, step 6; Setup guide, Part 3). |
 | Partition changes (8 GB merge) | One-off disk operation, not a setting. |
-| Old DOT-UI boot splash (Plymouth) | Replaced by the Ubuntu-logo splash (`plymouth-mac`). The source is kept in `~/dot-ui/plymouth/` if you ever want it back. |
+| Boot splash (Plymouth) | Removed in v4: the computer starts with Ubuntu's own boot screen. |
 | Glyph sync (music / notifications / calls) | Tried, then removed at your request. |
 | Nothing's own fonts (NType 82, Ndot 55, Nothing Font 5x7) | Copyrighted by Nothing, so not redistributed here. If you have the font files, drop them into `files/fonts/nothing/` before running `./install.sh` (or into `~/.local/share/fonts/nothing/` afterwards). Without them the widgets fall back to Space Grotesk / Space Mono / Doto and still work. |
 | Personal wallpaper, lock-screen picture | Not redistributable / personal. The Nothing dot wallpapers (dark/light) are included; the Glass UI picture and the login-screen picture are made on your computer from your own wallpaper. |
@@ -651,7 +650,7 @@ git add -A && git commit -m "Update" && git push
 * Turn everything off but keep the files: open the **Extensions** app and switch off
   Nothing Widgets / Nothing Display / DOT-UI / DOT-UI lock screen / Quick Settings Pages. Then, in
   Settings → Appearance, pick the default style.
-* Boot extras: `sudo ~/dot-ui/boot/fast-boot.sh --undo`, `sudo ~/dot-ui/plymouth-mac/restore.sh`.
+* Boot extras: `sudo ~/dot-ui/boot/fast-boot.sh --undo`.
 * Login-screen picture: `pkexec bash ~/dot-ui/login-screen/undo.sh`.
 * Power button back to asking: `gsettings set org.gnome.settings-daemon.plugins.power power-button-action interactive`.
 
@@ -727,7 +726,7 @@ same licence. Parts made by others keep their own licences, listed below; their 
 | Voice: onnx-asr, Silero VAD, Parakeet TDT (not included, downloaded) | [istupakov/onnx-asr](https://github.com/istupakov/onnx-asr), [snakers4/silero-vad](https://github.com/snakers4/silero-vad), [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | MIT, MIT, CC-BY-4.0 |
 | Studio models: IS-Net (rembg), MobileSAM, LaMa, Real-ESRGAN (not included, downloaded) | [danielgatis/rembg](https://github.com/danielgatis/rembg), [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | Apache-2.0, Apache-2.0, Apache-2.0, BSD-3-Clause |
 | Lyrics | [lrclib.net](https://lrclib.net) | free API |
-| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio and its icon, Theme page, Glass UI, dot-lock lock screen, login-screen kit, mouse remapper, boot splash & chime, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | GPL-3.0-or-later ([`LICENSE`](LICENSE)) |
+| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio and its icon, Theme page, Glass UI, dot-lock lock screen, login-screen kit, mouse remapper, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | GPL-3.0-or-later ([`LICENSE`](LICENSE)) |
 
 **Glyph Museum glyphs.** The 8 imported glyphs in `files/config/nothing-widgets/glyphs/` are community
 designs from [Glyph Museum](https://glyphmuseum.com); each file links to its post. Thanks to their authors:
