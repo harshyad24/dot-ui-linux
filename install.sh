@@ -44,10 +44,7 @@ unset GSETTINGS_SCHEMA_DIR
 MAP=(
   "themes/Nothing-macOS                 .themes/Nothing-macOS"
   "themes/Nothing-macOS-Light           .themes/Nothing-macOS-Light"
-  "icons/WhiteSur-grey                  .local/share/icons/WhiteSur-grey"
   "icons/WhiteSur-cursors               .local/share/icons/WhiteSur-cursors"
-  "icons/Nothing-Circle                 .local/share/icons/Nothing-Circle"
-  "icons/Nothing-Circle-Light           .local/share/icons/Nothing-Circle-Light"
   "fonts/nothing                        .local/share/fonts/nothing"
   "gtk-3.0/gtk.css                      .config/gtk-3.0/gtk.css"
   "gtk-3.0/settings.ini                 .config/gtk-3.0/settings.ini"
@@ -57,6 +54,7 @@ MAP=(
   "extensions/nothing-display@local     .local/share/gnome-shell/extensions/nothing-display@local"
   "extensions/quick-pages@local         .local/share/gnome-shell/extensions/quick-pages@local"
   "extensions/dot-ui@local           .local/share/gnome-shell/extensions/dot-ui@local"
+  "extensions/dot-lock@local         .local/share/gnome-shell/extensions/dot-lock@local"
   "extensions/user-theme@gnome-shell-extensions.gcampax.github.com  .local/share/gnome-shell/extensions/user-theme@gnome-shell-extensions.gcampax.github.com"
   "config/nothing-widgets/config.json   .config/nothing-widgets/config.json"
   "config/nothing-widgets/display.json  .config/nothing-widgets/display.json"
@@ -65,6 +63,7 @@ MAP=(
   "config/dot-ui/ghost.json          .config/dot-ui/ghost.json"
   "config/dot-ui/notch.json          .config/dot-ui/notch.json"
   "config/dot-ui/mouse.json          .config/dot-ui/mouse.json"
+  "config/dot-ui/theme.json          .config/dot-ui/theme.json"
   "backgrounds                          .local/share/backgrounds"
   "dot-ui/app                        dot-ui/app"
   "dot-ui/README.md                  dot-ui/README.md"
@@ -79,7 +78,8 @@ MAP=(
   "dot-ui/share                     dot-ui/share"
   "dot-ui/studio                    dot-ui/studio"
   "dot-ui/devices                    dot-ui/devices"
-  "dot-ui/icons                      dot-ui/icons"
+  "dot-ui/login-screen               dot-ui/login-screen"
+  "dot-ui/studio/icons/org.dotui.Studio.svg  .local/share/icons/hicolor/scalable/apps/org.dotui.Studio.svg"
   "bin/dotui-notch                   .local/bin/dotui-notch"
   "llm/start-gpt-oss.sh              llama.cpp/start-gpt-oss.sh"
   "llm/gpt-oss.desktop               .local/share/applications/gpt-oss.desktop"
@@ -88,15 +88,16 @@ MAP=(
   "applications/org.dotui.Studio.desktop .local/share/applications/org.dotui.Studio.desktop"
 )
 # files that contain the old home folder path
-REWRITE=(".config/nothing-widgets/config.json" ".local/share/applications/org.dotui.Suite.desktop" ".local/share/applications/org.dotui.Studio.desktop" ".local/share/applications/gpt-oss.desktop" ".config/systemd/user/dot-ui-mouse.service")
+REWRITE=(".config/nothing-widgets/config.json" ".config/dot-ui/theme.json" ".local/share/applications/org.dotui.Suite.desktop" ".local/share/applications/org.dotui.Studio.desktop" ".local/share/applications/gpt-oss.desktop" ".config/systemd/user/dot-ui-mouse.service")
 # dconf files and where they load
 DCONF=(
   "desktop-interface.ini  /org/gnome/desktop/interface/"
   "wm-preferences.ini     /org/gnome/desktop/wm/preferences/"
   "mutter.ini             /org/gnome/mutter/"
   "shell-extensions.ini   /org/gnome/shell/extensions/"
+  "power.ini              /org/gnome/settings-daemon/plugins/power/"
 )
-EXT_UUIDS=(nothing-widgets@local nothing-display@local dot-ui@local quick-pages@local user-theme@gnome-shell-extensions.gcampax.github.com)
+EXT_UUIDS=(nothing-widgets@local nothing-display@local dot-ui@local dot-lock@local quick-pages@local user-theme@gnome-shell-extensions.gcampax.github.com)
 
 dconf_keys_match() {  # ini, dconf path -> 0 if every key in ini equals the live value
     python3 - "$1" "$2" <<'PY'
@@ -223,7 +224,7 @@ while read -r p; do [ -n "\$p" ] && rm -rf "\$HOME/\$p" && echo "removed ~/\$p";
 while read -r p; do [ -n "\$p" ] || continue; rm -rf "\$HOME/\$p"; mkdir -p "\$(dirname "\$HOME/\$p")"; cp -a "\$BK/files/\$p" "\$HOME/\$p"; done < "\$BK/saved.txt"
 echo "restored previous files"
 [ -f "\$BK/wellbeing.db.before" ] && cp -a "\$BK/wellbeing.db.before" "\$HOME/.local/share/dot-ui/wellbeing.db"
-declare -A P=([desktop-interface.ini]=/org/gnome/desktop/interface/ [wm-preferences.ini]=/org/gnome/desktop/wm/preferences/ [mutter.ini]=/org/gnome/mutter/ [shell-extensions.ini]=/org/gnome/shell/extensions/)
+declare -A P=([desktop-interface.ini]=/org/gnome/desktop/interface/ [wm-preferences.ini]=/org/gnome/desktop/wm/preferences/ [mutter.ini]=/org/gnome/mutter/ [shell-extensions.ini]=/org/gnome/shell/extensions/ [power.ini]=/org/gnome/settings-daemon/plugins/power/)
 # only touch settings that were really saved: an empty or missing dump never resets anything
 for f in "\${!P[@]}"; do grep -q '=' "\$BK/dconf/\$f" 2>/dev/null || continue; dconf reset -f "\${P[\$f]}"; dconf load "\${P[\$f]}" < "\$BK/dconf/\$f"; done
 grep -q '=' "\$BK/dconf/shell.ini" 2>/dev/null && dconf load /org/gnome/shell/ < "\$BK/dconf/shell.ini"
@@ -283,7 +284,7 @@ if [ $DATA = 1 ] && [ -f "$F/data/wellbeing.db" ]; then
 fi
 if [ $DATA = 1 ]; then      # to-do list, notes, tray + icon choices, Share name/devices
     run mkdir -p "$H/.local/share/dot-ui" "$H/.config/dot-ui"
-    for j in todo notes circle-icons tray; do
+    for j in todo notes tray; do
         [ -f "$F/data/$j.json" ] && run cp "$F/data/$j.json" "$H/.local/share/dot-ui/$j.json"
     done
     [ -f "$F/data/share.json" ] && run cp "$F/data/share.json" "$H/.config/dot-ui/share.json"
@@ -291,15 +292,7 @@ if [ $DATA = 1 ]; then      # to-do list, notes, tray + icon choices, Share name
 fi
 run fc-cache -f "$H/.local/share/fonts" >/dev/null
 ok "files installed"
-# the circle app icons are made on each computer from its own installed apps (other makers' logos are not shipped)
-if [ ! -d "$F/icons/Nothing-Circle" ] && [ -f "$H/dot-ui/icons/make-circle-icons.py" ]; then
-    if python3 -c 'import PIL' 2>/dev/null; then
-        run python3 "$H/dot-ui/icons/make-circle-icons.py" --install >/dev/null && ok "circle app icons made from this computer's apps (undo: make-circle-icons.py --uninstall)"
-    else
-        warn "circle app icons need Pillow: sudo apt install python3-pil, then python3 ~/dot-ui/icons/make-circle-icons.py --install"
-    fi
-fi
-
+# app icons stay Ubuntu's own (Yaru): no icon skins
 # ------------------------------------------------------------------ snap apps + VS Code
 say "5/7 Window-button style for snap apps (Brave, Steam, Thunderbird…)"
 linked=0
@@ -374,5 +367,9 @@ cat <<EOM
    • Super+P: display switcher.
    • Lumi (AI, GPT-OSS on this computer): F5. Needs llama.cpp + the model first: see the README, "Setup guide".
    • Lumi for LibreOffice: the sparkle button on Writer, Calc and Impress documents.
+   • Theme (in the DOT-UI app): style (dot-ui or Glass UI), accent colour, lock-screen picture and widgets.
+   • Login screen picture (optional, needs your password once):
+       python3 ~/dot-ui/login-screen/make.py && pkexec bash ~/dot-ui/login-screen/install.sh
+       undo: pkexec bash ~/dot-ui/login-screen/undo.sh
   Undo everything: ${BK/#$H/~}/restore.sh
 EOM

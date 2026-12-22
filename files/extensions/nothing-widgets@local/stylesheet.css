@@ -218,3 +218,8 @@
 .nw-dark .nw-todo-entry  { background-color: rgba(255, 255, 255, 0.08); color: #ffffff; caret-color: #D71921; }
 .nw-light .nw-todo-entry { background-color: rgba(0, 0, 0, 0.06); color: #1a1a1a; caret-color: #D71921; }
 .nw-todo-scroll { padding-bottom: 2px; }
+
+/* DOT-UI › Theme › Glass UI: frosted cards (the frosted wallpaper is set on each card by the extension) */
+.nw-dark.nw-glassy .nw-card  { background-color: rgba(28, 28, 32, 0.35); border: 1px solid rgba(255, 255, 255, 0.10); box-shadow: none; }
+.nw-light.nw-glassy .nw-card { background-color: rgba(255, 255, 255, 0.45); border: 1px solid rgba(255, 255, 255, 0.70); box-shadow: none; }
+.nw-dark.nw-glassy .nw-photo, .nw-light.nw-glassy .nw-photo { border: none; }

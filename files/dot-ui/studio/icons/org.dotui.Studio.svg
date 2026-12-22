@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- dot-ui Studio: own design. A photo studio: backdrop, softbox light on a stand, camera. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a3f5c"/>
+      <stop offset="1" stop-color="#191b29"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="0.36" cy="0.42" r="0.6">
+      <stop offset="0" stop-color="#ffe6b8" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#ffe6b8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2d42"/>
+      <stop offset="1" stop-color="#121320"/>
+    </linearGradient>
+    <linearGradient id="diffuser" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffe2a6"/>
+    </linearGradient>
+    <linearGradient id="box" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#2b2b33"/>
+      <stop offset="1" stop-color="#0f0f14"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a4d5a"/>
+      <stop offset="1" stop-color="#1c1d24"/>
+    </linearGradient>
+    <radialGradient id="glass" cx="0.38" cy="0.35" r="0.7">
+      <stop offset="0" stop-color="#9fd4ff"/>
+      <stop offset="0.45" stop-color="#2f5fd6"/>
+      <stop offset="1" stop-color="#0b1440"/>
+    </radialGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".3"/>
+    </filter>
+    <clipPath id="tile"><rect x="16" y="16" width="224" height="224" rx="52"/></clipPath>
+  </defs>
+  <g filter="url(#sh)">
+    <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#bg)"/>
+  </g>
+  <g clip-path="url(#tile)">
+    <!-- paper backdrop curving into the floor, lit by the softbox -->
+    <rect x="16" y="16" width="224" height="224" fill="url(#spot)"/>
+    <path d="M16 176 C 80 168, 176 168, 240 176 V 240 H 16 Z" fill="url(#floor)"/>
+    <!-- light stand -->
+    <path d="M86 118 L 86 206 M86 206 L 64 228 M86 206 L 108 228 M86 206 L 86 230" stroke="#9aa0b4" stroke-width="5" stroke-linecap="round" fill="none"/>
+    <!-- softbox: dark box with a glowing white diffuser, angled toward the camera -->
+    <g transform="rotate(-14 86 92)">
+      <rect x="44" y="52" width="84" height="80" rx="8" fill="#fff3d6" opacity=".9" filter="url(#glow)"/>
+      <rect x="40" y="48" width="92" height="88" rx="9" fill="url(#box)"/>
+      <rect x="47" y="55" width="78" height="74" rx="5" fill="url(#diffuser)"/>
+      <rect x="47" y="55" width="78" height="74" rx="5" fill="none" stroke="#ffffff" stroke-opacity=".6" stroke-width="2"/>
+    </g>
+    <!-- camera on the floor, facing us -->
+    <g transform="translate(120 132)">
+      <rect x="26" y="8" width="30" height="16" rx="4" fill="#2c2e38"/>
+      <rect x="0" y="20" width="104" height="70" rx="14" fill="url(#body)"/>
+      <rect x="0" y="20" width="104" height="70" rx="14" fill="none" stroke="#ffffff" stroke-opacity=".14" stroke-width="2"/>
+      <rect x="10" y="28" width="16" height="8" rx="3" fill="#ffd25a"/>
+      <circle cx="84" cy="34" r="5" fill="#e3241b"/>
+      <circle cx="54" cy="58" r="29" fill="#0e0f14"/>
+      <circle cx="54" cy="58" r="23" fill="#2a2c35"/>
+      <circle cx="54" cy="58" r="17" fill="url(#glass)"/>
+      <circle cx="47" cy="51" r="5" fill="#ffffff" opacity=".75"/>
+    </g>
+  </g>
+  <rect x="16.5" y="16.5" width="223" height="223" rx="51.5" fill="none" stroke="#ffffff" stroke-opacity=".08"/>
+</svg>

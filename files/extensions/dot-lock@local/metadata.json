@@ -1,0 +1,7 @@
+{
+  "uuid": "dot-lock@local",
+  "name": "DOT-UI Lock Screen",
+  "description": "DOT-UI lock screen: your own picture, blur and dim, and display-only widgets (weather, battery, calendar, now playing, a note) placed in DOT-UI › Theme. Nothing on the lock screen is clickable and the password prompt is untouched.",
+  "shell-version": ["50"],
+  "session-modes": ["user", "unlock-dialog"]
+}

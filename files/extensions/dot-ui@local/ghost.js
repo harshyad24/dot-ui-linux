@@ -1,6 +1,6 @@
-// Ghost: the local AI helper that lives in the notch. F5 (or the Ghost tile) wakes it: GPT-OSS 20B
-// loads through ~/dot-ui/ghost/ghost_daemon.py, and F5 again unloads it, freeing RAM and VRAM.
-// Its face sits inside the dot-ui notch (notch/core.js), which grows to fit what Ghost shows.
+// Lumi (ex-Ghost): the local AI helper. It lives in the last tab of the dot-ui notch (after Terminal). F5 (or the
+// Lumi tile) wakes it and opens that tab: GPT-OSS 20B loads through ~/dot-ui/ghost/ghost_daemon.py; F5 again while the
+// tab shows unloads it, freeing RAM and VRAM.
 // Timers go to the notch's shared timer, so they keep running after Ghost sleeps.
 
 import Clutter from 'gi://Clutter';
@@ -22,6 +22,7 @@ import {Skills} from './ghostskills.js';
 import {WritingTools} from './writingtools.js';
 import {OfficeAi} from './officeai.js';
 import {notch} from './notch/core.js';
+import {LUMI} from './notch/util.js';
 
 const ICON = 'face-cool-symbolic';
 const GHOST_DIR = GLib.build_filenamev([GLib.get_home_dir(), 'dot-ui', 'ghost']);
@@ -57,66 +58,35 @@ const LOAD_TIMES = GLib.build_filenamev([GLib.get_user_cache_dir(), 'dot-ui', 'g
 const JOURNAL = GLib.build_filenamev([GLib.get_user_cache_dir(), 'dot-ui', 'ghost-journal.log']);
 const plain = s => s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, '').replace(/`([^`]+)`/g, '$1');
 
-/* ---------- where Ghost lives: inside the dot-ui notch (notch/core.js), or a small black shape of its own ---------- */
+/* ---------- where Lumi lives: the last tab of the dot-ui notch (notch/pages.js LumiPage) ---------- */
 class Host {
-    constructor(view) {
-        this.view = view;
-        this.own = null;
-        this.attached = false;
-        this.shL = null;        // the notch draws its own shoulders
-        this.shR = null;
-    }
-
+    /** open the notch on Lumi's tab and keep it open while Lumi is doing something */
     attach() {
-        if (this.attached)
-            return;
-        this.attached = true;
         const N = notch();
-        if (N) {
-            this.n = N;
-            N.hostGhost(this.view);
+        if (!N)
             return;
-        }
-        // no notch (it failed to start): a plain black shape under the top edge
-        this.view.get_parent()?.remove_child(this.view);
-        this.own = new St.Bin({style: 'background-color: black; border-radius: 0 0 24px 24px;', child: this.view, reactive: false,
-            x_align: Clutter.ActorAlign.CENTER});
-        Main.layoutManager.addChrome(this.own);
-        this.own.connect('notify::width', () => this._placeOwn());
-        this._placeOwn();
+        if (N.mode !== 'open' || N.pages.cur !== 'lumi')
+            N.open('lumi');
+        N.hold('lumi', true);
     }
 
-    _placeOwn() {
-        if (!this.own)
-            return;
-        const m = Main.layoutManager.primaryMonitor;
-        const [, w] = this.own.get_preferred_width(-1);
-        this.own.set_position(Math.round(m.x + (m.width - w) / 2), m.y);
+    /** Lumi is idle: the notch may close again when the pointer leaves (the chat stays in the tab) */
+    release() {
+        notch()?.hold('lumi', false);
     }
 
-    setNotch(_on) {
-        // one notch for everything now: it simply grows with what Ghost shows
-    }
-
-    /** called every frame while Ghost shows: keep the notch fitted */
-    follow() {
-        this.n?.fitGhost();
+    visible() {
+        const N = notch();
+        return !!N && N.mode === 'open' && N.pages.cur === 'lumi';
     }
 
     detach() {
-        if (!this.attached)
+        const N = notch();
+        if (!N)
             return;
-        this.attached = false;
-        if (this.n) {
-            this.n.releaseGhost(this.view);
-            this.n = null;
-        }
-        if (this.own) {
-            this.own.set_child(null);
-            Main.layoutManager.removeChrome(this.own);
-            this.own.destroy();
-            this.own = null;
-        }
+        N.hold('lumi', false);
+        if (this.visible())
+            N.close();
     }
 
     destroy() {
@@ -138,7 +108,22 @@ class GhostToggle extends QuickMenuToggle {
         this._dead = false;
 
         this._buildView();
-        this._host = new Host(this._v.box);
+        this._host = new Host();
+        this._turns = [];               // the conversation shown in the tab: [{q, a}]
+        LUMI.c = this;
+        // a gentle read of the model file after login, so the first F5 loads in seconds ("prewarm": false turns it off)
+        this._warmId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, 120, () => {
+            this._warmId = 0;
+            if (this._conf.prewarm !== false && this._state === 'off') {
+                try {
+                    Gio.Subprocess.new(['ionice', '-c3', 'nice', '-n19', 'python3', GLib.build_filenamev([GHOST_DIR, 'prewarm.py'])],
+                        Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
+                } catch (e) {
+                    logError(e, 'DOT-UI Lumi prewarm');
+                }
+            }
+            return GLib.SOURCE_REMOVE;
+        });
         this._hands = new Hands(() => this._hideActors());
         // is any player playing? (follows MPRIS play/pause signals; used to ignore lyrics on the mic)
         this._playing = false;
@@ -150,7 +135,7 @@ class GhostToggle extends QuickMenuToggle {
         refresh();
         this._busy = false;
         this._buildMenu();
-        this.connect('clicked', () => (this._state === 'off' ? this.wake() : this._quiet ? this.reveal() : this.sleep()));
+        this.connect('clicked', () => this._press());
         this._bindF5();
         this._exportDBus();
         this._wt = new WritingTools(this);
@@ -189,34 +174,61 @@ class GhostToggle extends QuickMenuToggle {
     /* ----- view ----- */
     _buildView() {
         const V = this._v = {};
-        V.box = new St.BoxLayout({vertical: true, reactive: true, style: 'padding: 6px 14px 8px 10px; spacing: 6px;'});
-        const row = new St.BoxLayout({style: 'spacing: 8px;'});
+        V.box = new St.BoxLayout({vertical: true, reactive: true, x_expand: true, style: 'padding: 2px 6px 4px 4px; spacing: 8px;'});
+        const row = new St.BoxLayout({style: 'spacing: 10px;'});
         V.face = new Area(58, 40, paintFace);
-        V.text = new St.Label({text: '', y_align: Clutter.ActorAlign.CENTER,
-            style: 'color: white; font-size: 11.5pt; font-weight: 600; min-width: 250px; max-width: 420px;'});
-        V.entry = new St.Entry({hint_text: 'Ask Lumi…   (Enter to send, Esc to close)', can_focus: true,
-            y_align: Clutter.ActorAlign.CENTER,
-            style: 'min-width: 360px; font-size: 11pt; color: white; background-color: rgba(255,255,255,0.10); border-radius: 12px; padding: 5px 10px; border: none;'});
-        V.entry.hide();
+        V.text = new St.Label({text: 'Asleep · press F5 or Wake', y_align: Clutter.ActorAlign.CENTER, x_expand: true,
+            style: 'color: white; font-size: 11.5pt; font-weight: 600;'});
         V.fx = new Area(40, 40, paintFx);
+        const pill = (txt, cb, tip) => {
+            const b = new St.Button({label: txt, can_focus: true, y_align: Clutter.ActorAlign.CENTER, accessible_name: tip,
+                style: 'color: white; font-size: 9.5pt; padding: 4px 12px; border-radius: 99px; background-color: rgba(255,255,255,0.10);'});
+            b.connect('clicked', cb);
+            return b;
+        };
+        V.wakeBtn = pill('Wake', () => (this._state === 'off' ? this.wake(true) : this.sleep()), 'Wake or sleep Lumi');
+        V.newBtn = pill('New chat', () => this._newChat(), 'Forget this conversation');
         row.add_child(V.face);
         row.add_child(V.text);
-        row.add_child(V.entry);
         row.add_child(V.fx);
+        row.add_child(V.newBtn);
+        row.add_child(V.wakeBtn);
         V.box.add_child(row);
-        const inner = new St.BoxLayout({vertical: true});
-        V.body = new St.Label({style: 'color: rgba(255,255,255,0.85); font-size: 10.5pt; padding: 0 6px 0 8px;'});
+        // the conversation: earlier turns dimmed above the answer being written now
+        const inner = new St.BoxLayout({vertical: true, style: 'spacing: 8px;'});
+        V.hist = new St.Label({style: 'color: rgba(255,255,255,0.55); font-size: 10pt; padding: 0 6px 0 8px;'});
+        V.hist.clutter_text.line_wrap = true;
+        V.hist.clutter_text.line_wrap_mode = 2;
+        V.hist.clutter_text.ellipsize = 0;
+        V.hist.hide();
+        V.body = new St.Label({style: 'color: rgba(255,255,255,0.9); font-size: 10.5pt; padding: 0 6px 0 8px;'});
         V.body.clutter_text.line_wrap = true;
         V.body.clutter_text.line_wrap_mode = 2;
-        V.body.width = 440;
+        V.body.clutter_text.ellipsize = 0;
+        V.body.hide();
+        inner.add_child(V.hist);
         inner.add_child(V.body);
-        V.scroll = new St.ScrollView({style: 'max-height: 320px;', hscrollbar_policy: St.PolicyType.NEVER,
-            vscrollbar_policy: St.PolicyType.AUTOMATIC, child: inner});
+        V.scroll = new St.ScrollView({style: 'max-height: 340px;', hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC, overlay_scrollbars: false, child: inner});
+        const adj = V.scroll.vadjustment;           // follow the newest words
+        adj.connect('notify::upper', () => {
+            adj.value = adj.upper - adj.page_size;
+        });
         V.big = new St.Label({style: 'color: white; font-size: 30pt; font-weight: 800; padding: 0 8px; font-feature-settings: "tnum";'});
+        V.entry = new St.Entry({hint_text: 'Ask Lumi…   (Enter to send · Esc to leave)', can_focus: true, x_expand: true,
+            style: 'font-size: 11pt; color: white; background-color: rgba(255,255,255,0.10); border-radius: 12px; padding: 7px 12px; border: none;'});
         V.box.add_child(V.scroll);
         V.box.add_child(V.big);
+        V.box.add_child(V.entry);
         V.scroll.hide();
         V.big.hide();
+        V.entry.connect('button-press-event', () => {
+            if (this._state === 'off')
+                this.wake(false);
+            if (!this._modal)
+                this._openEntry();
+            return Clutter.EVENT_PROPAGATE;
+        });
         V.box.connect('button-press-event', () => {
             if (this._busy) {
                 this._send({cmd: 'stop'});
@@ -225,31 +237,103 @@ class GhostToggle extends QuickMenuToggle {
                 this._say('Stopping…');
                 return Clutter.EVENT_STOP;
             }
-            if ((this._state === 'awake' || this._state === 'loading') && !this._modal &&
-                (this._conf.input === 'typing' || !this._voiceOk))
-                this._openEntry();
             return Clutter.EVENT_PROPAGATE;
         });
         V.entry.clutter_text.connect('activate', () => {
             const t = V.entry.text.trim();
             V.entry.text = '';
-            this._closeEntry();
             if (t)
                 this._ask(t);
+            else
+                this._closeEntry();
         });
         V.entry.clutter_text.connect('key-press-event', (_a, ev) => {
             if (ev.get_key_symbol() === Clutter.KEY_Escape) {
                 this._closeEntry();
-                this._showBody(null);
-                this._say(this._idleText());
+                this._host.release();
+                notch()?.close();
                 return Clutter.EVENT_STOP;
             }
             return Clutter.EVENT_PROPAGATE;
         });
     }
 
+    /* ----- the notch tab shows this view (notch/pages.js LumiPage) ----- */
+    mountView(parent) {
+        const V = this._v;
+        V.box.get_parent()?.remove_child(V.box);
+        parent.add_child(V.box);
+        this._syncView();
+    }
+
+    unmountView(parent) {
+        if (this._modal)
+            this._closeEntry();
+        if (this._v.box.get_parent() === parent)
+            parent.remove_child(this._v.box);
+    }
+
+    tabShown(on) {
+        this._tabOn = on;
+        if (on && !this._tick)
+            this._startTick();
+        if (!on && this._state === 'off')
+            this._stopTick();
+    }
+
+    _syncView() {
+        const V = this._v;
+        V.wakeBtn.label = this._state === 'off' ? 'Wake' : this._state === 'sleeping' ? 'Sleeping…' : 'Sleep';
+        V.wakeBtn.reactive = this._state !== 'sleeping' && this._state !== 'loading';
+        V.newBtn.visible = this._turns.length > 0 || V.body.visible;
+        if (this._state === 'off' && !this._timer)
+            this._say('Asleep · press F5 or Wake · loads in a few seconds');
+        this._paintHist();
+    }
+
+    _paintHist() {
+        const V = this._v;
+        const old = this._turns.slice(0, -1).slice(-6);
+        V.hist.visible = old.length > 0;
+        V.hist.text = old.map(x => `You · ${x.q}\nLumi · ${(x.a || '…').split('\n').slice(0, 6).join('\n')}`).join('\n\n');
+        const cur = this._turns[this._turns.length - 1];
+        if (cur) {                                   // the question being answered now, above its answer
+            V.hist.text = (V.hist.text ? V.hist.text + '\n\n' : '') + `You · ${cur.q}` + (!V.body.visible && cur.a ? `\nLumi · ${cur.a}` : '');
+            V.hist.visible = true;
+        }
+        V.scroll.visible = V.hist.visible || V.body.visible;
+    }
+
+    _newChat() {
+        this._turns = [];
+        this._send({cmd: 'reset'});
+        this._showBody(null);
+        if (this._state === 'awake' && !this._busy)
+            this._say(this._idleText());
+        this._syncView();
+    }
+
+    /** a new question: the last answer goes up into the dimmed history */
+    _turn(q) {
+        const V = this._v;
+        const prev = this._turns[this._turns.length - 1];
+        if (prev && !prev.a)
+            prev.a = (V.body.visible && V.body.text) || prev.said || '…';
+        this._turns.push({q, a: ''});
+        if (this._turns.length > 20)
+            this._turns.shift();
+        this._showBody(null);
+        this._paintHist();
+        V.newBtn.visible = true;
+    }
+
     _say(t) {
         this._v.text.text = t;
+        // remember what Lumi said for this question (a command's result), for the conversation in the tab
+        const cur = this._turns?.[this._turns.length - 1];
+        if (cur && !cur.a && t && !this._isIdleLine() &&
+            !/^(Writing…|…|Thinking…?|Hearing you…|Stopping…|Waking up…|Loading GPT-OSS.*|Still waking up.*|Awake · loaded.*)$/.test(t))
+            cur.said = t;
     }
 
     _idleText() {
@@ -257,13 +341,13 @@ class GhostToggle extends QuickMenuToggle {
         const t = notch()?.timers;
         const left = t?.timer ? t.timerLeft() : 0;
         if (left > 0)
-            return `Timer ${this._fmt(left)}${t.timer.paused !== null ? ' (paused)' : ''} · click me to ask`;
-        return 'Click me to ask · F5 to sleep';
+            return `Timer ${this._fmt(left)}${t.timer.paused !== null ? ' (paused)' : ''} · ask below`;
+        return this._conf.input === 'voice' && this._voiceOk ? 'Listening… · or type below · F5 to sleep' : 'Ask below · F5 to sleep';
     }
 
     _isIdleLine() {
         const t = this._v.text.text;
-        return t === 'Click me to ask · F5 to sleep' || /^Timer .* · click me to ask$/.test(t);
+        return /^(Ask below|Listening… · or type below)/.test(t) || /^Timer .* · ask below$/.test(t);
     }
 
     // follow the notch's timer while awake: the countdown ticks on the idle line, and "Time's up" shows here
@@ -299,9 +383,10 @@ class GhostToggle extends QuickMenuToggle {
 
     _showBody(text, big = null) {
         const V = this._v;
-        V.scroll.visible = text !== null;
+        V.body.visible = text !== null;
         if (text !== null)
             V.body.text = text;
+        V.scroll.visible = V.body.visible || V.hist.visible;
         V.big.visible = big !== null;
         if (big !== null)
             V.big.text = big;
@@ -309,36 +394,44 @@ class GhostToggle extends QuickMenuToggle {
     }
 
     _applyShape() {
-        const V = this._v;
-        const roomy = V.scroll.visible || V.big.visible;
-        const s = this._conf.shape;
-        this._host.setNotch(s === 'notch' || (s === 'adaptive' && !roomy));
+        // the notch tab sizes itself to the view
     }
 
     _show() {
+        this._host.attach();
+        this._startTick();
+        this._syncView();
+    }
+
+    _startTick() {
         if (this._tick)
             return;
-        this._host.attach();
-        this._applyShape();
         this._tick = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 33, () => {
+            if (!this._v.face.is_mapped())
+                return GLib.SOURCE_CONTINUE;
             const [px, py] = global.get_pointer();
             const [cx, cy] = this._v.face.get_transformed_position();
             const dx = px - (cx + 29), dy = py - (cy + 20), d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 260);
             MAIN.gaze = [dx / d * k, dy / d * k];
             this._v.face.queue_repaint();
             this._v.fx.queue_repaint();
-            this._host.follow();
             return GLib.SOURCE_CONTINUE;
         });
     }
 
-    _hide() {
+    _stopTick() {
         if (this._tick)
             GLib.source_remove(this._tick);
         this._tick = 0;
+    }
+
+    _hide() {
         this._closeEntry();
         this._showBody(null);
+        if (!this._tabOn)
+            this._stopTick();
         this._host.detach();
+        this._syncView();
     }
 
     /* ----- typing ----- */
@@ -348,8 +441,7 @@ class GhostToggle extends QuickMenuToggle {
         const V = this._v;
         this._grab = Main.pushModal(V.box, {actionMode: Shell.ActionMode.POPUP});
         this._modal = true;
-        V.text.hide();
-        V.entry.show();
+        notch()?.hold('lumi-typing', true);
         V.entry.grab_key_focus();
         // During the grab every event comes to the box: a click or touch outside its edges lets go,
         // and so do 20 s without typing, so the desktop is never held.
@@ -400,8 +492,7 @@ class GhostToggle extends QuickMenuToggle {
         }
         this._modal = false;
         this._grab = null;
-        V.entry.hide();
-        V.text.show();
+        notch()?.hold('lumi-typing', false);
     }
 
     /* ----- wake / sleep ----- */
@@ -413,6 +504,7 @@ class GhostToggle extends QuickMenuToggle {
         this._state = 'loading';
         this._loadStart = GLib.get_monotonic_time();
         this._voiceOk = false;
+        this._voicePending = true;
         this._micBad = false;
         setMood('sleep');
         if (!quiet)
@@ -628,9 +720,12 @@ class GhostToggle extends QuickMenuToggle {
         case 'tool':
             this._runTool(ev);
             break;
-        case 'voice':
+        case 'voice':                    // arrives after 'ready': the model does not wait for the speech engine
             this._voiceOk = !!ev.ok;
             this._voiceWhy = ev.why;
+            this._voicePending = false;
+            if (this._state === 'awake' && !this._busy && !this._quiet && !this._modal && this._conf.input === 'voice')
+                this._afterReply(0);
             break;
         case 'mic_bad':
             this._micBad = true;
@@ -646,6 +741,7 @@ class GhostToggle extends QuickMenuToggle {
             break;
         case 'hearing':
             if (this._listening && !this._micBad) {
+                this._show();
                 setMood('listening');
                 this._say('Hearing you…');
             }
@@ -767,6 +863,10 @@ class GhostToggle extends QuickMenuToggle {
             this.sleep();
             return;
         }
+        if (!this._quiet) {
+            this._show();
+            this._turn(text);
+        }
         const tm = text.match(/^(?:set\s+)?(?:a\s+)?timer\s+(?:for\s+)?(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds?|m|min|mins|minutes?|h|hours?)?$/i);
         if (tm) {
             const n = parseFloat(tm[1]), u = (tm[2] ?? 'm')[0].toLowerCase();
@@ -792,11 +892,11 @@ class GhostToggle extends QuickMenuToggle {
             return;
         // "open settings and turn on night light": a system switch needs no app at all
         const tail = text.replace(/^(?:please\s+)?(?:open|go\s+to)\s+(?:the\s+)?(?:settings|quick\s+settings|control\s+cent(?:er|re))\s*,?\s+(?:and(?:\s+then)?|then)\s+/i, '');
-        if (tail !== text && ['switch', 'brightness', 'lock'].includes(this._rule(tail)?.[0]))
+        if (tail !== text && ['switch', 'brightness', 'lock', 'multi'].includes(this._rule(tail)?.[0]))
             text = tail;
         if (this._skillAsk(text))
             return;
-        const direct = ['switch', 'brightness', 'lock', 'todo'].includes(this._rule(text)?.[0]);
+        const direct = ['switch', 'brightness', 'lock', 'todo', 'multi'].includes(this._rule(text)?.[0]);
         if (!direct && this._state === 'awake' && this._fastStart(text))
             return;
         const rule = this._rule(text);
@@ -808,7 +908,7 @@ class GhostToggle extends QuickMenuToggle {
             }
             const out = this._tool(rule[0], args);
             this._journal(text, `rule ${rule[0]} ${JSON.stringify(args)} -> ${out.ok ? 'ok' : 'FAILED'}: ${out.text}`);
-            if (!out.ok && this._state === 'awake' && rule[0] !== 'brightness') {
+            if (!out.ok && this._state === 'awake' && !['brightness', 'multi'].includes(rule[0])) {
                 this._toModel(text);        // the model may know another way (another name, a website); not for the screen's brightness
                 return;
             }
@@ -1094,18 +1194,29 @@ class GhostToggle extends QuickMenuToggle {
                 this._timerMini();
                 return GLib.SOURCE_REMOVE;
             }
-            if (this._conf.input === 'voice' && !this._voiceOk) {
+            if (this._conf.input === 'voice' && !this._voiceOk && !this._voicePending) {
                 setMood('error');
                 this._showBody(null);
                 this._say(`No voice yet: ${this._voiceWhy ?? 'speech engine missing'} · click to type`);
                 return GLib.SOURCE_REMOVE;
             }
             setMood(this._conf.input === 'voice' ? 'listening' : 'idle');
-            if (delayMs > 3000 || !this._v.scroll.visible)
-                this._showBody(null);
-            this._say(this._conf.input === 'voice' ? 'Listening…  say “open Brave”' : this._idleText());
+            // the answer stays in the tab until the next question (it then moves up into the history)
+            this._say(this._idleText());
             this._hookTimers();
             this._listen(true);
+            const cur = this._turns[this._turns.length - 1];
+            if (cur && !cur.a)
+                cur.a = (this._v.body.visible && this._v.body.text) || cur.said || '';
+            this._paintHist();
+            if (this._releaseT)
+                GLib.source_remove(this._releaseT);
+            this._releaseT = GLib.timeout_add(GLib.PRIORITY_DEFAULT, this._v.body.visible ? 12000 : 1500, () => {
+                this._releaseT = 0;
+                if (!this._busy && !this._modal)
+                    this._host.release();   // the notch closes when the pointer is away; the chat stays in the Lumi tab
+                return GLib.SOURCE_REMOVE;
+            });
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -1128,13 +1239,15 @@ class GhostToggle extends QuickMenuToggle {
         const td = this._todoWords(t);
         if (td)
             return ['todo', td];
+        const many = this._manyWords(t);
+        if (many)
+            return ['multi', {list: many}];
         const sw = this._switchWords(t);
         if (sw)
             return ['switch', sw];
-        if ((m = t.match(/^(?:set\s+(?:the\s+)?)?(?:screen\s+)?brightness\s+(?:to\s+)?(\d{1,3})\s*%?$/i)))
-            return ['brightness', {percent: parseInt(m[1])}];
-        if ((m = t.match(/^(?:turn\s+)?(?:the\s+)?(?:screen\s+)?brightness\s+(up|down)$|^(brighter|dimmer|darker)(?:\s+screen)?$/i)))
-            return ['brightness', {step: /up|brighter/i.test(m[1] ?? m[2]) ? 15 : -15}];
+        const br = this._brightWords(t);
+        if (br)
+            return ['brightness', br];
         if (/^(?:lock(?:\s+(?:the\s+)?(?:screen|computer|pc|laptop))?|lock\s+it)$/i.test(t))
             return ['lock', {}];
         if ((m = t.match(/^(?:search(?:\s+the\s+web)?(?:\s+for)?|google|look\s+up)\s+(.+)$/i)))
@@ -1240,6 +1353,45 @@ class GhostToggle extends QuickMenuToggle {
     }
 
     /** "turn on night light", "dark mode off", "disable bluetooth", "wifi on" -> {what, on} or null */
+    // "make brightness 60", "set the screen brightness to 60%", "brightness at 60", "60% brightness", "dim the screen"
+    _brightWords(t) {
+        t = t.trim().replace(/^(?:please\s+|can\s+you\s+|could\s+you\s+)+/i, '').replace(/\s+please$/i, '');
+        let m = t.match(/^(?:(?:set|make|change|put|turn|adjust|bring)\s+)?(?:the\s+|my\s+)?(?:screen(?:'s)?\s+|display\s+)?brightness\s+(?:to\s+|at\s+|=\s*)?(\d{1,3})\s*(?:%|percent)?$/i) ??
+            t.match(/^(\d{1,3})\s*(?:%|percent)?\s+brightness$/i);
+        if (m)
+            return {percent: parseInt(m[1])};
+        m = t.match(/^(?:(?:turn|make|put)\s+)?(?:the\s+)?(?:screen\s+)?brightness\s+(up|down|higher|lower|brighter|darker)$/i) ??
+            t.match(/^(increase|raise|lower|decrease|reduce|dim)\s+(?:the\s+)?(?:screen\s+)?(?:brightness|screen|display)$/i) ??
+            t.match(/^(brighter|dimmer|darker|dim)(?:\s+(?:the\s+)?screen)?$/i);
+        if (m)
+            return {step: /up|higher|brighter|increase|raise/i.test(m[1]) ? 15 : -15};
+        return null;
+    }
+
+    // several things in one go: "turn on bluetooth, wifi and dark mode", "turn off wifi and set brightness to 40"
+    _manyWords(t) {
+        const parts = t.split(/\s*(?:,\s*(?:and\s+(?:then\s+)?)?|\s+and\s+(?:then\s+)?|\s+then\s+|\s*;\s*)/i).map(s => s.trim()).filter(Boolean);
+        if (parts.length < 2)
+            return null;
+        const list = [];
+        let verb = null;                        // "turn on" carries to the next bare name: "turn on wifi, bluetooth"
+        for (const p of parts) {
+            const v = p.match(/^(?:please\s+)?((?:turn|switch|put)\s+(?:on|off)|enable|disable)\b/i);
+            if (v)
+                verb = v[1];
+            const sw = (verb && !v ? this._switchWords(`${verb} ${p}`) : null) ?? this._switchWords(p);
+            if (sw) { list.push(['switch', sw]); continue; }
+            const br = this._brightWords(p);
+            if (br) { list.push(['brightness', br]); continue; }
+            if (/^(?:set\s+(?:the\s+)?)?volume\s+(?:to\s+)?(\d{1,3})\s*%?$/i.test(p)) {
+                list.push(['set_volume', {percent: parseInt(p.match(/(\d{1,3})/)[1])}]); continue;
+            }
+            if (/^(?:lock(?:\s+(?:the\s+)?(?:screen|computer|pc|laptop))?)$/i.test(p)) { list.push(['lock', {}]); continue; }
+            return null;                       // one part isn't a plain switch: leave the sentence to the model
+        }
+        return list;
+    }
+
     _switchWords(t) {
         const THINGS = [['night', /^night\s*-?\s*(?:light|mode)$/], ['dark', /^dark\s+(?:mode|theme)$/],
             ['light', /^light\s+(?:mode|theme)$/], ['wifi', /^(?:the\s+)?(?:wi-?fi|wireless|internet)$/],
@@ -1374,15 +1526,19 @@ class GhostToggle extends QuickMenuToggle {
                 return {ok: false, text: 'I can’t switch that.'};
             }
             case 'brightness': {
-                const proxy = Gio.DBusProxy.new_for_bus_sync(Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_AUTO_START, null,
-                    'org.gnome.SettingsDaemon.Power', '/org/gnome/SettingsDaemon/Power', 'org.gnome.SettingsDaemon.Power.Screen', null);
-                const now = proxy.get_cached_property('Brightness')?.unpack() ?? -1;
-                if (now < 0)
+                // GNOME 50: the shell owns the backlight (Main.brightnessManager); the Quick Settings slider sets the same scale
+                const scale = Main.brightnessManager?.globalScale;
+                if (!scale)
                     return {ok: false, text: 'This screen’s brightness isn’t adjustable from here.'};
-                const want = Math.max(1, Math.min(100, args.percent ?? now + (args.step ?? 0)));
-                proxy.call_sync('org.freedesktop.DBus.Properties.Set', new GLib.Variant('(ssv)',
-                    ['org.gnome.SettingsDaemon.Power.Screen', 'Brightness', new GLib.Variant('i', want)]), 0, 2000, null);
+                const now = Math.round(scale.value * 100);
+                const want = Math.max(5, Math.min(100, Math.round(args.percent ?? now + (args.step ?? 0))));
+                scale.value = want / 100;
                 return {ok: true, text: `Brightness ${want}%.`};
+            }
+            case 'multi': {
+                const done = args.list.map(([n, a]) => this._tool(n, a));
+                const ok = done.every(o => o.ok);
+                return {ok: done.some(o => o.ok), text: done.map(o => o.text.replace(/\.$/, '')).join(' · ') + (ok ? '.' : '')};
             }
             case 'lock':
                 GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => { Main.screenShield?.lock(true); return GLib.SOURCE_REMOVE; });
@@ -1613,6 +1769,21 @@ class GhostToggle extends QuickMenuToggle {
     _sync() {
         this.checked = this._state === 'awake' || this._state === 'loading';
         this.subtitle = {off: 'Asleep · F5', loading: 'Loading…', awake: 'Awake · F5 to sleep', sleeping: 'Unloading…'}[this._state];
+        this._syncView?.();
+    }
+
+    /** F5 or the tile: wake Lumi, show its tab, or (when the tab already shows) put it to sleep */
+    _press() {
+        if (this._state === 'off')
+            this.wake(true);
+        else if (this._quiet)
+            this.reveal();
+        else if (!this._host.visible() && (this._state === 'awake' || this._state === 'loading')) {
+            this._show();
+            if (this._state === 'awake' && (this._conf.input === 'typing' || !this._voiceOk))
+                this._openEntry();
+        } else if (this._state === 'awake' || this._state === 'loading')
+            this.sleep();
     }
 
     /* ----- F5 ----- */
@@ -1627,12 +1798,7 @@ class GhostToggle extends QuickMenuToggle {
         this._accel = global.display.connect('accelerator-activated', (_d, action) => {
             if (action !== this._action)
                 return;
-            if (this._state === 'off')
-                this.wake(true);
-            else if (this._quiet)
-                this.reveal();
-            else if (this._state === 'awake' || this._state === 'loading')
-                this.sleep();
+            this._press();
         });
     }
 
@@ -1787,6 +1953,14 @@ class GhostToggle extends QuickMenuToggle {
         this._hands.destroy();
         this._hide();
         this._host.destroy();
+        if (LUMI.c === this)
+            LUMI.c = null;
+        if (this._warmId)
+            GLib.source_remove(this._warmId);
+        this._warmId = 0;
+        if (this._releaseT)
+            GLib.source_remove(this._releaseT);
+        this._releaseT = 0;
         this._v.box.destroy();
     }
 });

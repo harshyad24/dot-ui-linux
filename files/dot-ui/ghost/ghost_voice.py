@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Ghost's ears. Started by ghost_daemon.py (with Ghost's own .venv python), talks JSON lines.
 
-stdin : on | off | quit                      (listen or not; capture keeps running so waking is instant)
+stdin : on | off | quit                      (listen or not; the mic is open ONLY while listening)
 stdout: {"ev":"ready","secs"} {"ev":"hearing"} {"ev":"transcribing"} {"ev":"heard","text"}
         {"ev":"mic_level","vol"} {"ev":"error","msg"}
 
@@ -115,7 +115,7 @@ def main():
 
     src = os.environ.get('GHOST_VOICE_CMD')            # tests: a command printing raw 16 kHz s16 instead of the mic
     cmd = src.split() if src else ['pw-record', '--rate', str(SR), '--channels', '1', '--format', 's16', '-']
-    rec = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    rec = None                                          # the mic is opened on 'on' and closed on 'off': typing never uses it
     emit(ev='ready', secs=round(time.time() - t0, 1))
 
     pre, speech, loud, quiet = [], [], 0, 0
@@ -125,8 +125,20 @@ def main():
     skip = 32                                           # the first ~1 s of a stream can be junk
     clips, warned = [], False
     while True:
+        if not on.is_set():
+            if rec is not None:
+                rec.kill(); rec.wait(); rec = None
+            if pre or speech:
+                pre, speech, loud, quiet = [], [], 0, 0; vad.reset()
+            on.wait(0.3)
+            continue
+        if rec is None:
+            rec = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            skip, clips = 8, []                         # the first ~1/4 s of a new stream can be junk
         raw = rec.stdout.read(CH * 2)
         if not raw or len(raw) < CH * 2:
+            if not on.is_set():
+                continue                                # closed on purpose
             emit(ev='error', msg='the microphone stream ended'); return
         x = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
         if skip:

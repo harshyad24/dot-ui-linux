@@ -1,5 +1,7 @@
 #!/bin/bash
 # Re-collects every customization from THIS computer into ./files (run any time you change something).
+# 2026-12-22: adds the Theme page (accent colours, Glass UI), the custom lock screen (dot-lock@local), the login-screen
+#   picture kit (~/dot-ui/login-screen) and the power-button setting; the icon skins and WhiteSur-grey icons are gone (stock Yaru icons).
 # 2026-12-19: adds Studio (photo editor, ~/dot-ui/studio; its AI models in ~/models/studio are downloaded, not copied); Share (Android file sharing) is collected with the rest of dot-ui.
 # 2026-12-17: adds Lumi for LibreOffice (~/dot-ui/office). 2026-12-16 backup: adds the notch, Ghost + Writing Tools, LibreOffice add-on, Share, Devices, Nothing-Circle icons, GPT-OSS launcher; Cartouche dropped (removed).
 # Read-only on the system: it only copies files and reads settings.
@@ -20,10 +22,7 @@ copy() {  # copy SRC (relative to $HOME) into files/ DEST
 echo "[themes, icons, cursor, fonts]"
 copy .themes/Nothing-macOS                        themes/Nothing-macOS
 copy .themes/Nothing-macOS-Light                  themes/Nothing-macOS-Light
-copy .local/share/icons/WhiteSur-grey             icons/WhiteSur-grey
 copy .local/share/icons/WhiteSur-cursors          icons/WhiteSur-cursors
-copy .local/share/icons/Nothing-Circle            icons/Nothing-Circle
-copy .local/share/icons/Nothing-Circle-Light      icons/Nothing-Circle-Light
 copy .local/share/fonts/nothing                   fonts/nothing
 rm -f "$N/fonts/nothing/.uuid"
 
@@ -34,7 +33,7 @@ for v in 3.0 4.0; do
 done
 
 echo "[GNOME Shell extensions]"
-for e in nothing-widgets@local nothing-display@local dot-ui@local quick-pages@local user-theme@gnome-shell-extensions.gcampax.github.com; do
+for e in nothing-widgets@local nothing-display@local dot-ui@local dot-lock@local quick-pages@local user-theme@gnome-shell-extensions.gcampax.github.com; do
     copy .local/share/gnome-shell/extensions/$e   extensions/$e
 done
 find "$N/extensions" -name '__pycache__' -prune -exec rm -rf {} +
@@ -54,15 +53,29 @@ PY
 copy .config/nothing-widgets/display.json         config/nothing-widgets/display.json
 copy .config/nothing-widgets/glyphs               config/nothing-widgets/glyphs
 # glyphs of copyrighted characters stay on this computer, never in the package
-rm -f "$N/config/nothing-widgets/glyphs/"{deadpool,shrek,spiderman,pacman-1,discord-spinner,steam-big-pic}.json
-for j in gpu ghost notch mouse office-ai; do copy .config/dot-ui/$j.json config/dot-ui/$j.json; done
+rm -f "$N/config/nothing-widgets/glyphs/"{deadpool,shrek,spiderman,pacman-1,discord-spinner,steam-big-pic,dr-doom}.json
+for j in gpu ghost notch mouse office-ai theme; do copy .config/dot-ui/$j.json config/dot-ui/$j.json; done
+# Theme: the style and colour travel; the lock screen's own picture is a personal file, so the GitHub copy goes back to the desktop picture
+if [ -f "$N/config/dot-ui/theme.json" ]; then
+    python3 - "$N/config/dot-ui/theme.json" "${PUBLIC:-0}" "$H" <<'PY'
+import json, sys
+p, public, home = sys.argv[1], sys.argv[2] == '1', sys.argv[3]
+t = json.load(open(p))
+lk = t.setdefault('lock', {})
+if public:
+    lk.update(background='desktop', picture='', note='')
+elif lk.get('picture', '').startswith(home):
+    lk['picture'] = '/home/USER' + lk['picture'][len(home):]
+json.dump(t, open(p, 'w'), indent=2)
+PY
+fi
 
 echo "[wallpapers]"
 copy .local/share/backgrounds                     backgrounds
 
 echo "[DOT-UI suite: app, notch, Ghost, Writing Tools, LibreOffice add-on, Share, Devices, Studio, boot]"
 mkdir -p "$N/dot-ui"
-for d in app README.md reference plymouth plymouth-mac boot dev notch ghost office libreoffice share studio devices icons previews backups; do
+for d in app README.md reference plymouth plymouth-mac boot dev notch ghost office libreoffice share studio devices icons login-screen previews backups; do
     copy dot-ui/$d dot-ui/$d
 done
 find "$N/dot-ui" -name '__pycache__' -prune -exec rm -rf {} +
@@ -70,12 +83,15 @@ find "$N/dot-ui" -name '__pycache__' -prune -exec rm -rf {} +
 if [ -x "$H/dot-ui/ghost/.venv/bin/pip" ]; then
     "$H/dot-ui/ghost/.venv/bin/pip" freeze > "$N/dot-ui/ghost/requirements.txt" 2>/dev/null && echo "  + ghost/requirements.txt (venv package list)"
 fi
+# login-screen kit: build/ holds your picture, tools/ a downloaded Ubuntu package; make.py rebuilds both
+rm -rf "$N/dot-ui/login-screen/build" "$N/dot-ui/login-screen/tools"
 rm -rf "$N/dot-ui/ghost/.venv" "$N/dot-ui/dev/libreoffice/film-data" "$N/dot-ui/dev/libreoffice/film-out" \
        "$N/dot-ui/dev/office/film-data" "$N/dot-ui/dev/ytdlp"
 # test screenshots and films are rebuilt by the tests: only the private backup keeps them (PUBLIC=1 drops them)
 if [ "${PUBLIC:-0}" = 1 ]; then
-    find "$N/dot-ui/dev" -type d \( -name '*-out' -o -name 'film-data' -o -name 'preview' \) -prune -exec rm -rf {} +
+    find "$N/dot-ui/dev" -type d \( -name '*-out' -o -name 'film-data' -o -name 'preview' -o -name '.lo-profile' \) -prune -exec rm -rf {} +
     rm -rf "$N/dot-ui/backups" "$N/dot-ui/previews"
+    rm -rf "$N/dot-ui/icons"          # icon makers: not used since the icon skins were removed (private backup keeps them)
 fi
 find "$N/dot-ui/dev" -name '*.real' -delete
 copy .local/share/applications/org.dotui.Suite.desktop applications/org.dotui.Suite.desktop
@@ -102,7 +118,7 @@ if [ -f "$H/.local/share/dot-ui/wellbeing.db" ]; then
         "$H/.local/share/dot-ui/wellbeing.db" "$N/data/wellbeing.db" && echo "  + wellbeing.db (consistent snapshot)"
 fi
 mkdir -p "$N/data"
-for j in todo notes circle-icons tray; do copy .local/share/dot-ui/$j.json data/$j.json; done
+for j in todo notes tray; do copy .local/share/dot-ui/$j.json data/$j.json; done
 copy .config/dot-ui/share.json               data/share.json
 
 echo "[GNOME settings (dconf)]"
@@ -112,6 +128,7 @@ dump /org/gnome/desktop/interface/        desktop-interface
 dump /org/gnome/desktop/wm/preferences/   wm-preferences
 dump /org/gnome/mutter/                   mutter
 dump /org/gnome/shell/extensions/         shell-extensions
+dump /org/gnome/settings-daemon/plugins/power/ power
 # only the meaningful top-level shell keys (not app-grid order, versions…)
 dconf dump /org/gnome/shell/ | python3 -c '
 import sys
@@ -142,7 +159,7 @@ print('  + VS Code:', tweaks or 'none')
 PY
 
 # replace this computer's home folder with a placeholder: the package never carries a username
-for f in config/nothing-widgets/config.json applications/org.dotui.Suite.desktop applications/org.dotui.Studio.desktop llm/gpt-oss.desktop dot-ui/devices/dot-ui-mouse.service; do
+for f in config/nothing-widgets/config.json config/dot-ui/theme.json applications/org.dotui.Suite.desktop applications/org.dotui.Studio.desktop llm/gpt-oss.desktop dot-ui/devices/dot-ui-mouse.service; do
     [ -f "$N/$f" ] && sed -i "s#$H#/home/USER#g" "$N/$f"
 done
 echo /home/USER > "$N/SOURCE_HOME"

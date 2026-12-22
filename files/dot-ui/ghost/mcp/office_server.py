@@ -2069,10 +2069,19 @@ def _graphic(path):
     return g, (px.Width or 1), (px.Height or 1)
 
 
+def _free_name(d, name):
+    n, base = 1, name
+    while d.GraphicObjects.hasByName(name):
+        n += 1
+        name = f'{base} {n}'
+    return name
+
+
 @srv.tool('Put a picture into a Writer document, centred on its own line: where = end (default) or after:N '
-          '(after paragraph N). width_cm optional (default 15). caption optional (a line under it).',
-          {'path': S, 'where': S, 'width_cm': {'type': 'number'}, 'caption': S, 'doc': DOC}, ['path'])
-def writer_insert_image(path, where='end', width_cm=15, caption='', doc=''):
+          '(after paragraph N). width_cm optional (default 15). caption optional (a line under it). name optional '
+          '(e.g. "Chart 1" for a chart picture).',
+          {'path': S, 'where': S, 'width_cm': {'type': 'number'}, 'caption': S, 'name': S, 'doc': DOC}, ['path'])
+def writer_insert_image(path, where='end', width_cm=15, caption='', doc='', name=''):
     from com.sun.star.text.ControlCharacter import PARAGRAPH_BREAK
     from com.sun.star.text.TextContentAnchorType import AS_CHARACTER
     from com.sun.star.style.ParagraphAdjust import CENTER
@@ -2080,7 +2089,19 @@ def writer_insert_image(path, where='end', width_cm=15, caption='', doc=''):
     g, pw, ph = _graphic(path)
     T = d.Text
     w = (where or 'end').strip().lower()
-    if w.startswith('after'):
+    if w == 'cursor':                         # below the paragraph the cursor is in (the panel's Pictures)
+        ctrl = d.CurrentController
+        vc = ctrl.getViewCursor() if ctrl else None
+        if vc is None:
+            w = 'end'
+        else:
+            c = T.createTextCursorByRange(vc.getEnd())
+            c.gotoEndOfParagraph(False)
+            T.insertControlCharacter(c, PARAGRAPH_BREAK, False)
+            w = 'after cursor'
+    if w == 'after cursor':
+        pass
+    elif w.startswith('after'):
         n = int(re.sub(r'\D', '', w) or 0)
         ps = _paras(d)
         if not 1 <= n <= len(ps):
@@ -2098,6 +2119,11 @@ def writer_insert_image(path, where='end', width_cm=15, caption='', doc=''):
     wid = int(float(width_cm or 15) * 1000)
     o.Width, o.Height = wid, int(wid * ph / pw)
     T.insertTextContent(c, o, False)
+    if name:
+        try:
+            o.Name = _free_name(d, name)
+        except Exception:
+            pass
     if caption:
         T.insertControlCharacter(c, PARAGRAPH_BREAK, False)
         c.ParaAdjust = CENTER
@@ -2132,6 +2158,13 @@ def impress_insert_image(path, slide=0, doc=''):
     d = _doc(doc, 'Impress')
     pages = d.DrawPages
     n = int(slide or 0) or pages.Count
+    if n == -1:                               # the slide on screen (the panel's Pictures)
+        n = pages.Count
+        try:
+            cur = d.CurrentController.CurrentPage
+            n = next(i + 1 for i in range(pages.Count) if pages.getByIndex(i) == cur)
+        except Exception:
+            pass
     if not 1 <= n <= pages.Count:
         raise ToolError(f'The presentation has {pages.Count} slides.')
     page = pages.getByIndex(n - 1)
@@ -2294,6 +2327,10 @@ def office_save(path='', copy=False, doc=''):
     d.storeAsURL(_url(p), (_prop('FilterName', flt),))
     return f'Saved as {F._short(p)}.'
 
+
+# ----- Lumi's design step (Writer + Impress formatting; internal tools, hidden from the notch chat) -----
+import office_design_tools
+office_design_tools.register(srv, {'_doc': _doc, '_kind': _kind, '_prop': _prop, '_url': _url, 'ToolError': ToolError, 'F': F, 'DOC': DOC})
 
 if __name__ == '__main__':
     srv.run()

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="storage.css">
 <link rel="stylesheet" href="pages.css">
 <link rel="stylesheet" href="widgets.css">
+<link rel="stylesheet" href="theme.css">
 </head>
 <body>
 <div id="app">
@@ -17,6 +18,7 @@
       <a href="#storage" data-page="storage"><span class="dot"></span>Storage</a>
       <a href="#wellbeing" data-page="wellbeing"><span class="dot"></span>Wellbeing</a>
       <a href="#gpu" data-page="gpu"><span class="dot"></span>GPU</a>
+      <a href="#theme" data-page="theme"><span class="dot"></span>Theme</a>
       <a href="#widgets" data-page="widgets"><span class="dot"></span>Widgets</a>
       <a href="#notch" data-page="notch"><span class="dot"></span>Notch</a>
       <a href="#ghost" data-page="ghost"><span class="dot"></span>Lumi</a>
@@ -36,11 +38,13 @@
 <script src="assistant.js"></script>
 <script src="devices.js"></script>
 <script src="notch.js"></script>
+<script src="theme.js"></script>
 <script>
 const PAGES = {
   storage: () => Storage.mount(document.getElementById('main')),
   wellbeing: m => Wellbeing.mount(m),
   gpu: m => Gpu.mount(m),
+  theme: m => ThemePage.mount(m),
   widgets: m => Widgets.mount(m),
   notch: m => NotchPage.mount(m),
   ghost: m => GhostPage.mount(m),

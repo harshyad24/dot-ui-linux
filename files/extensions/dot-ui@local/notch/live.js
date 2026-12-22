@@ -318,7 +318,7 @@ export class Live {
     _hud(gicon, lbl, level, maxLevel) {
         if (!this.n.conf.c.live.hud || level === undefined || level === null || level < 0)
             return false;
-        if (this.n.mode === 'open' || this.n.mode === 'ghost')
+        if (this.n.mode === 'open')
             return false;
         const max = maxLevel > 0 ? maxLevel : 1;
         const name = gicon?.to_string?.() ?? '';

@@ -20,6 +20,8 @@ import {WellbeingTracker, WellbeingToggle} from './wellbeing.js';
 import {ShareToggle} from './share.js';
 import {GhostToggle} from './ghost.js';
 import {Notch} from './notch/core.js';
+import {Accent} from './accent.js';
+import {Glass} from './glass.js';
 
 const REFRESH_S = 120;
 
@@ -256,6 +258,20 @@ class DotUiIndicator extends SystemIndicator {
 
 export default class DotUiExtension extends Extension {
     enable() {
+        // accent colour (DOT-UI › Theme) for widgets, notch and Quick Settings
+        try {
+            this._accent = new Accent();
+        } catch (e) {
+            logError(e, 'DOT-UI accent');
+            this._accent = null;
+        }
+        // Glass UI (DOT-UI › Theme › Style): frosted widgets, Quick Settings and dock
+        try {
+            this._glass = new Glass();
+        } catch (e) {
+            logError(e, 'DOT-UI glass');
+            this._glass = null;
+        }
         // the notch first: Ghost and Share show themselves in it
         try {
             this._notch = new Notch();
@@ -276,6 +292,10 @@ export default class DotUiExtension extends Extension {
         this._tracker = null;
         this._notch?.destroy();
         this._notch = null;
+        this._glass?.destroy();
+        this._glass = null;
+        this._accent?.destroy();
+        this._accent = null;
         destroySources();
     }
 }

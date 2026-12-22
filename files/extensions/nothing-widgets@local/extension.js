@@ -24,7 +24,71 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {GlyphEditorDialog, GlyphLibrary, GlyphMatrix} from './glyph.js';
 import {LaunchpadBlur} from './launchpad.js';
 
-const RED = [0xD7 / 255, 0x19 / 255, 0x21 / 255];
+const NOTHING_RED = [0xD7 / 255, 0x19 / 255, 0x21 / 255];
+const WARN = NOTHING_RED;            // real warnings (low battery) stay red whatever the accent
+// accent colour from DOT-UI › Theme (~/.config/dot-ui/theme.json); null = Nothing white + red
+const THEME_CFG = GLib.build_filenamev([GLib.get_user_config_dir(), 'dot-ui', 'theme.json']);
+let ACCENT = null;                   // {bright, deep, on} as '#rrggbb'
+let RED = NOTHING_RED;               // highlight colour in drawings (set by _syncScheme)
+let INK = [1, 1, 1];                 // main colour of drawings (set by _syncScheme)
+const rgbOf = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+// the current weather, for the lock-screen widget (dot-lock@local reads it; no network there)
+function saveWeatherNow(d, place, unit) {
+    try {
+        const c = d?.current;
+        if (!c)
+            return;
+        const dir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'dot-ui']);
+        GLib.mkdir_with_parents(dir, 0o755);
+        const now = {temp: c.temperature_2m, code: c.weather_code, day: c.is_day, unit,
+            place: place?.name ?? '', hi: d.daily?.temperature_2m_max?.[0], lo: d.daily?.temperature_2m_min?.[0], at: Date.now()};
+        GLib.file_set_contents(GLib.build_filenamev([dir, 'weather-now.json']), JSON.stringify(now));
+    } catch {}
+}
+function loadAccent() {
+    try {
+        const [, b] = GLib.file_get_contents(THEME_CFG);
+        const c = JSON.parse(new TextDecoder().decode(b)).colors;
+        ACCENT = c && /^#[0-9a-fA-F]{6}$/.test(c.bright ?? '') && /^#[0-9a-fA-F]{6}$/.test(c.deep ?? '') ? c : null;
+    } catch {
+        ACCENT = null;
+    }
+}
+function setInk(dark) {
+    // highlights use the fill shade (two-tone colours like Crimson Gold: gold text, red highlights)
+    RED = ACCENT ? rgbOf(dark ? ACCENT.fill ?? ACCENT.bright : ACCENT.fillDeep ?? ACCENT.deep) : NOTHING_RED;
+    INK = ACCENT ? rgbOf(dark ? ACCENT.bright : ACCENT.deep) : dark ? [1, 1, 1] : [0.1, 0.1, 0.1];
+}
+// DOT-UI › Theme › Glass UI: dot-ui@local writes a frosted copy of the wallpaper for each mode;
+// each card shows the part that lies behind it, so the cards look like frosted glass.
+const GLASS_CFG = GLib.build_filenamev([GLib.get_user_cache_dir(), 'dot-ui', 'glass', 'current.json']);
+let GLASS = null;                    // {dark, light, x, y, w, h} while Glass UI is on
+function loadGlass() {
+    try {
+        const [, b] = GLib.file_get_contents(GLASS_CFG);
+        const g = JSON.parse(new TextDecoder().decode(b));
+        GLASS = g.on && g.dark && g.light && g.w > 0 && g.h > 0 ? g : null;
+    } catch {
+        GLASS = null;
+    }
+}
+// weather icons are one-colour SVGs: tinted copies in the accent colour, made once per colour
+function tintedIcon(src, name, hexColor) {
+    const dir = GLib.build_filenamev([GLib.get_user_cache_dir(), 'dot-ui', 'weather-tint', hexColor.slice(1).toLowerCase()]);
+    const out = Gio.File.new_for_path(GLib.build_filenamev([dir, `${name}.svg`]));
+    if (!out.query_exists(null)) {
+        try {
+            const [, b] = src.load_contents(null);
+            const text = new TextDecoder().decode(b).replace(/fill="(white|#fff|#ffffff|#1a1a1a)"/gi, `fill="${hexColor}"`);
+            GLib.mkdir_with_parents(dir, 0o755);
+            out.replace_contents(new TextEncoder().encode(text), null, false, Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+        } catch (e) {
+            console.error('nothing-widgets: tint', e);
+            return src;
+        }
+    }
+    return out;
+}
 const USER_THEME_UUID = 'user-theme@gnome-shell-extensions.gcampax.github.com';
 const DARK_THEME = 'Nothing-macOS';
 const LIGHT_THEME = 'Nothing-macOS-Light';
@@ -202,7 +266,7 @@ class DigitalClock extends NWidget {
         super(mgr, 'clock-digital', SMALL, SMALL);
         const col = new St.BoxLayout({vertical: true, x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
         this._h = label('', 'nw-dot nw-clock-digit', {x_align: Clutter.ActorAlign.CENTER});
-        this._m = label('', 'nw-dot nw-clock-digit', {x_align: Clutter.ActorAlign.CENTER});
+        this._m = label('', 'nw-dot nw-clock-digit nw-clock-min', {x_align: Clutter.ActorAlign.CENTER});
         col.add_child(this._h);
         col.add_child(this._m);
         this.actor.add_child(col);
@@ -276,7 +340,7 @@ class AnalogClock extends NWidget {
         const cr = area.get_context();
         const [w, h] = area.get_surface_size();
         const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2;
-        const fg = this.mgr.dark ? [1, 1, 1] : [0.1, 0.1, 0.1];
+        const fg = INK;
         const now = GLib.DateTime.new_now_local();
         const s = now.get_second(), m = now.get_minute() + s / 60, hr = (now.get_hour() % 12) + m / 60;
 
@@ -363,7 +427,7 @@ class Ring extends St.DrawingArea {
         const [w, h] = this.get_surface_size();
         const lw = Math.max(4, w * 0.09);
         const r = (Math.min(w, h) - lw) / 2;
-        const fg = this._mgr.dark ? [1, 1, 1] : [0.1, 0.1, 0.1];
+        const fg = INK;
         cr.setLineWidth(lw);
         cr.setLineCap(1);
         cr.setSourceRGBA(...fg, this._mgr.dark ? 0.14 : 0.2);
@@ -371,7 +435,8 @@ class Ring extends St.DrawingArea {
         cr.stroke();
         if (this.value > 0) {
             const warn = this.warnHigh ? this.value >= 85 : this.value <= 20;
-            const color = warn ? RED : fg;
+            // two-tone colours (Crimson Gold): rings fill in the second colour
+            const color = warn ? WARN : ACCENT?.fill && ACCENT.fill !== ACCENT.bright ? RED : fg;
             cr.setSourceRGBA(...color, 1);
             cr.arc(w / 2, h / 2, r, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * Math.min(100, this.value) / 100);
             cr.stroke();
@@ -448,7 +513,7 @@ class BatteryPanel extends St.DrawingArea {
     _draw() {
         const cr = this.get_context();
         const [w, h] = this.get_surface_size();
-        const fg = this._mgr.dark ? [1, 1, 1] : [0.1, 0.1, 0.1];
+        const fg = INK;
         if (this.view === 'graph')
             this._graph(cr, w, h, fg);
         else
@@ -1031,6 +1096,7 @@ class WeatherWidget extends NWidget {
                 `&timezone=auto&forecast_days=6&temperature_unit=${unit}`, d => {
                 this._data = d;
                 this._error = null;
+                saveWeatherNow(d, place, unit);
                 this._render();
             });
         };
@@ -1137,7 +1203,11 @@ class WeatherWidget extends NWidget {
 
     _gicon(name) {
         const variant = this.mgr.dark ? 'white' : 'dark';
-        return Gio.FileIcon.new(this.mgr.dir.get_child('icons').get_child('weather').get_child(`${name}-${variant}.svg`));
+        const src = this.mgr.dir.get_child('icons').get_child('weather').get_child(`${name}-${variant}.svg`);
+        if (ACCENT)
+            // two-tone colours (Crimson Gold): sky icons in the second colour, numbers stay in the first
+            return Gio.FileIcon.new(tintedIcon(src, `${name}-${variant}`, this.mgr.dark ? ACCENT.fill ?? ACCENT.bright : ACCENT.fillDeep ?? ACCENT.deep));
+        return Gio.FileIcon.new(src);
     }
 }
 
@@ -2699,6 +2769,35 @@ export default class NothingWidgetsExtension extends Extension {
             this._build();
         });
 
+        // DOT-UI › Theme accent colour: rebuild the widgets when it changes
+        loadAccent();
+        GLib.mkdir_with_parents(GLib.path_get_dirname(THEME_CFG), 0o755);
+        this._themeMon = Gio.File.new_for_path(THEME_CFG).monitor_file(Gio.FileMonitorFlags.NONE, null);
+        this._connect(this._themeMon, 'changed', (_m, _f, _o, ev) => {
+            if (ev !== Gio.FileMonitorEvent.CHANGES_DONE_HINT && ev !== Gio.FileMonitorEvent.CREATED &&
+                ev !== Gio.FileMonitorEvent.MOVED_IN && ev !== Gio.FileMonitorEvent.RENAMED)
+                return;
+            const before = JSON.stringify(ACCENT);
+            loadAccent();
+            if (JSON.stringify(ACCENT) === before)
+                return;
+            this._syncScheme();
+            this._build();
+        });
+
+        // Glass UI: frosted card backgrounds
+        loadGlass();
+        GLib.mkdir_with_parents(GLib.path_get_dirname(GLASS_CFG), 0o755);
+        this._glassMon = Gio.File.new_for_path(GLASS_CFG).monitor_file(Gio.FileMonitorFlags.NONE, null);
+        this._connect(this._glassMon, 'changed', (_m, _f, _o, ev) => {
+            if (ev !== Gio.FileMonitorEvent.CHANGES_DONE_HINT && ev !== Gio.FileMonitorEvent.CREATED &&
+                ev !== Gio.FileMonitorEvent.MOVED_IN && ev !== Gio.FileMonitorEvent.RENAMED && ev !== Gio.FileMonitorEvent.DELETED)
+                return;
+            loadGlass();
+            this._syncScheme();
+            this._glassQueue();
+        });
+
         this._dbus = Gio.DBusExportedObject.wrapJSObject(DBUS_IFACE, this);
         this._dbus.export(Gio.DBus.session, DBUS_PATH);
         this._dbusOwner = Gio.bus_own_name_on_connection(Gio.DBus.session, DBUS_NAME, Gio.BusNameOwnerFlags.NONE, null, null);
@@ -2735,6 +2834,13 @@ export default class NothingWidgetsExtension extends Extension {
         this._dbus = null;
         this._monitor?.cancel();
         this._monitor = null;
+        this._themeMon?.cancel();
+        this._themeMon = null;
+        this._glassMon?.cancel();
+        this._glassMon = null;
+        if (this._glassIdle)
+            GLib.source_remove(this._glassIdle);
+        this._glassIdle = 0;
         this._closeMenu();
         this._launchpad?.destroy();
         this._launchpad = null;
@@ -2785,13 +2891,59 @@ export default class NothingWidgetsExtension extends Extension {
 
     /* ---------- theme ---------- */
 
+    /** Glass UI: every card shows the frosted wallpaper behind it (again after moves and builds). */
+    _glassQueue() {
+        if (this._glassIdle || !this._box)
+            return;
+        this._glassIdle = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+            this._glassIdle = 0;
+            this._glassAll();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _glassAll() {
+        const g = GLASS;
+        const img = g ? (this.dark ? g.dark : g.light) : null;
+        for (const w of this._widgets ?? []) {
+            const a = w.actor;
+            if (!a || w.destroyed || a.has_style_class_name('nw-photo'))
+                continue;
+            if (!a._nwGlassHooked) {
+                // follow the card when it, or the stack holding it, moves
+                a._nwGlassHooked = true;
+                a.connect('notify::allocation', () => GLASS && this._glassQueue());
+                const par = a.get_parent();
+                if (par && par !== this._box && !par._nwGlassHooked) {
+                    par._nwGlassHooked = true;
+                    par.connect('notify::allocation', () => GLASS && this._glassQueue());
+                }
+            }
+            if (!img) {
+                if (a._nwGlass)
+                    a.style = null;
+                a._nwGlass = null;
+                continue;
+            }
+            const [x, y] = a.get_transformed_position();
+            const style = `background-image: url("${fileUri(img)}"); background-size: ${g.w}px ${g.h}px; ` +
+                `background-position: ${Math.round(g.x - x)}px ${Math.round(g.y - y)}px;`;
+            if (a._nwGlass !== style) {
+                a.style = style;
+                a._nwGlass = style;
+            }
+        }
+    }
+
     _syncScheme() {
         const scheme = this._iface.get_string('color-scheme');
         const sysDark = scheme === 'prefer-dark';
         const t = this.config.theme;
         this.dark = t === 'dark' ? true : t === 'light' ? false : sysDark;
+        setInk(this.dark);
         if (this._box)
-            this._box.style_class = this.dark ? 'nw-dark' : 'nw-light';
+            this._box.style_class = (this.dark ? 'nw-dark' : 'nw-light') + (GLASS ? ' nw-glassy' : '');
+        this._glassQueue();
         this._widgets.forEach(w => w.themeChanged());
         this._launchpad?.setDark(sysDark);
 
@@ -2910,6 +3062,7 @@ export default class NothingWidgetsExtension extends Extension {
     _build() {
         if (!this._box)
             return;
+        this._glassQueue();       // runs once the new cards are placed
         this._destroyWidgets();
         const mon = Main.layoutManager.primaryMonitor;
         if (!mon)

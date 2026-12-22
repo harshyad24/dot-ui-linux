@@ -17,6 +17,7 @@ files/config/nothing-widgets/glyphs/spiderman.json
 files/config/nothing-widgets/glyphs/pacman-1.json
 files/config/nothing-widgets/glyphs/discord-spinner.json
 files/config/nothing-widgets/glyphs/steam-big-pic.json
+files/config/nothing-widgets/glyphs/dr-doom.json
 
 # app logos of other makers, rebuilt on each computer by dot-ui/icons/make-circle-icons.py
 files/icons/Nothing-Circle/
@@ -32,3 +33,5 @@ files/dot-ui/icons/*.png
 # Studio test photos are copies of Ubuntu wallpapers: kept local
 files/dot-ui/dev/studio/photos/
 files/dot-ui/dev/**/*-out.prev/
+# LibreOffice test profiles: throwaway, may hold recent files
+files/dot-ui/dev/**/.lo-profile/

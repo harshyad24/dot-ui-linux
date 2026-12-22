@@ -26,7 +26,10 @@ LLAMA = os.path.expanduser('~/llama.cpp')
 # Same tuning as the GPT-OSS launcher (CUDA 13.5 build, experts of 15 of 24 layers in RAM),
 # plus: a q8 KV cache (half the memory), one chat slot, no web page,
 # and low reasoning effort so quick jobs answer fast.
-ARGS = ['-hf', 'ggml-org/gpt-oss-20b-GGUF', '--offline',
+# Fast start (measured 2026-12-20: load 24.7 s -> 3.3 s, same 22 tok/s): no weight repacking of the RAM experts and no
+# warm-up run; the prompt cache keeps the fixed part of every request (--swa-full lets GPT-OSS's sliding-window layers
+# reuse it; -cram caps the cache kept in RAM at 1 GB instead of the default 8 GB).
+ARGS = ['-hf', 'ggml-org/gpt-oss-20b-GGUF', '--offline', '--no-repack', '--no-warmup', '--swa-full', '-cram', '1024',
         '-ngl', '99', '--n-cpu-moe', os.environ.get('GHOST_NCMOE', '15'), '-c', os.environ.get('GHOST_CTX', '12288'), '-fa', 'on', '--jinja',
         '-ctk', 'q8_0', '-ctv', 'q8_0', '-np', '1', '--no-webui', '-t', os.environ.get('GHOST_THREADS', '5'),
         '--chat-template-kwargs', '{"reasoning_effort": "low"}',
@@ -194,6 +197,8 @@ def mcp_tools_for(text):
     tools = []
     for name in use:
         for t in mcp[name]['tools']:
+            if t['name'].startswith('design_'):        # Lumi's design step only (office_design.py), not for chat
+                continue
             tools.append({'type': 'function', 'function': {'name': t['name'], 'description': t.get('description', ''),
                                                            'parameters': t.get('inputSchema') or {'type': 'object', 'properties': {}}}})
     return tools, use
@@ -500,16 +505,21 @@ def load():
         vt = threading.Thread(target=lambda: voice_box.update(why=why or wait_whisper()), daemon=True); vt.start()
     if not start_llama():
         emit(ev='error', msg='The model could not start (see ghost-llama.log).'); return False
-    if use_new:
-        ready.wait(180)
-        why = voice_box.get('why', 'the speech engine did not answer')
-        emit(ev='voice', ok=why is None, why=why)
-    elif vt:
-        vt.join()
-        why = voice_box.get('why')
-        emit(ev='voice', ok=why is None, why=why)
-        if why is None:
-            threading.Thread(target=listen_loop, daemon=True).start()
+    # the voice engine reports when it is ready; typing (and the model) do not wait for it
+    def voice_ready():
+        if use_new:
+            ready.wait(180)
+            why = voice_box.get('why', 'the speech engine did not answer')
+            emit(ev='voice', ok=why is None, why=why)
+        elif vt:
+            vt.join()
+            why = voice_box.get('why')
+            emit(ev='voice', ok=why is None, why=why)
+            if why is None:
+                threading.Thread(target=listen_loop, daemon=True).start()
+        else:
+            emit(ev='voice', ok=False, why='voice is off')
+    threading.Thread(target=voice_ready, daemon=True).start()
     # Ghost does not read the screen: make sure the old "screen reader listening" flag is off
     try:
         import ghost_a11y
@@ -518,7 +528,23 @@ def load():
         pass
     threading.Thread(target=mcp_start, daemon=True).start()
     emit(ev='ready', secs=round(time.time() - t0, 1), brain=BRAIN)
+    threading.Thread(target=prime, daemon=True).start()
     return True
+
+def prime():
+    """Pre-process the fixed start of every chat (system message + tools) while the user is still typing, so the first
+    answer only has to read the question. A one-token request; the prompt cache keeps the result."""
+    if CURRENT != 'gpt-oss':
+        return
+    try:
+        t = time.time()
+        body = json.dumps({'messages': [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content': 'hi'}],
+                           'tools': TOOLS, 'max_tokens': 1, 'temperature': 0}).encode()
+        urllib.request.urlopen(urllib.request.Request(URL + '/v1/chat/completions', body, {'Content-Type': 'application/json'}),
+                               timeout=60).read()
+        print(f'primed the prompt cache in {time.time() - t:.1f} s', file=sys.stderr, flush=True)
+    except Exception as e:
+        print(f'prime failed: {e}', file=sys.stderr, flush=True)
 
 def unload():
     global server, wserver, voice
@@ -585,14 +611,21 @@ def ask(rid, text, context=''):
         if not extra and servers == [] and re.search(r'\b(it|that|this|there)\b', text, re.I):
             extra, servers = mcp_tools_for(recent_users)      # "add eggs to it" right after a file request
         for _step in range(8):
-            sysmsg = SYSTEM + f'\n\nNow: {time.strftime("%A %d %B %Y, %H:%M")}.'
+            # The system message never changes, so llama.cpp's prompt cache keeps it (and the tools) between requests;
+            # what changes (the time, the widgets, which app tools are on) rides with the newest user message.
+            note = f'Now: {time.strftime("%A %d %B %Y, %H:%M")}.'
             if servers:
-                sysmsg += ('\n\nApp tools for ' + ', '.join(mcp[s]['label'] for s in servers) + ' are available. Use them to do the '
-                           'task for real; read a file or document before you change it, never guess its contents or line numbers; '
-                           'when a tool returns an error, fix the call or tell the user. Paths may be short ("shopping.txt", '
-                           '"Desktop/notes.md"). Nothing may be deleted.')
-            sysmsg += (f'\n\nThe desktop widgets right now:\n{context}' if context else '')
-            body = json.dumps({'messages': [{'role': 'system', 'content': sysmsg}] + window(), 'tools': TOOLS + extra,
+                note += (' App tools for ' + ', '.join(mcp[s]['label'] for s in servers) + ' are available. Use them to do the '
+                         'task for real; read a file or document before you change it, never guess its contents or line numbers; '
+                         'when a tool returns an error, fix the call or tell the user. Paths may be short ("shopping.txt", '
+                         '"Desktop/notes.md"). Nothing may be deleted.')
+            if context:
+                note += f'\nThe desktop widgets right now:\n{context}'
+            msgs = window()
+            last = max((i for i, m in enumerate(msgs) if m['role'] == 'user'), default=None)
+            if last is not None:
+                msgs[last] = dict(msgs[last], content=f'[{note}]\n\n{msgs[last]["content"]}')
+            body = json.dumps({'messages': [{'role': 'system', 'content': SYSTEM}] + msgs, 'tools': TOOLS + extra,
                                'stream': True, 'temperature': 0.6, 'max_tokens': 900}).encode()
             req = urllib.request.Request(URL + '/v1/chat/completions', body, {'Content-Type': 'application/json'})
             answer, calls = '', {}

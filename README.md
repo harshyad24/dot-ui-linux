@@ -1,16 +1,17 @@
-# dot-ui-linux: a Nothing-inspired GNOME desktop with macOS touches
+# dot-ui-linux: a Nothing-inspired GNOME desktop
 
 > **Unofficial fan project.** Inspired by the look of Nothing OS. Not affiliated with, endorsed by
 > or connected to Nothing Technology Limited. No Nothing fonts, logos or apps are included.
 
-Everything customised on this Ubuntu install (Dec 2–17 2026): the theme, icons, fonts,
-desktop widgets (incl. Screen Time and weather forecast), Glyph Matrix, display switcher,
+Everything customised on this Ubuntu install (Dec 2–22 2026): the theme with accent colours and an optional
+**Glass UI**, fonts, desktop widgets (incl. Screen Time and weather forecast), Glyph Matrix, display switcher,
 the DOT-UI Quick Settings tiles (Storage, Wellbeing, GPU), paged Quick Settings,
 the **dot-ui notch** (one island for music, timers, calendar, camera and files), **Lumi**, an AI assistant
 that runs entirely on your own computer (GPT-OSS 20B, optional), **Writing Tools** in any app,
 **Lumi for LibreOffice** (chat, charts, documents and slides with AI pictures), **Studio**, a photo editor with
 offline AI tools, **Share** with Android phones,
-a mouse button remapper, an optional macOS-style boot splash, and the GNOME settings that tie them together.
+a **custom lock screen** (your picture, widgets), a mouse button remapper, an optional boot splash, and the GNOME
+settings that tie them together. App icons are Ubuntu's own.
 
 The AI parts are optional and need an NVIDIA graphics card with 6 GB or more; everything else works without them.
 See the **[Setup guide](#setup-guide)**.
@@ -22,6 +23,20 @@ so it should also work on Fedora, Arch, Debian and others (untested there; see *
 ---
 
 ## Preview
+
+### Theme, Glass UI and the lock screen (22 Dec 2026)
+
+DOT-UI › Theme: Glass UI with the two-tone **Crimson Gold** colour, dark and light, and the custom lock screen.
+Recorded in a headless test run with a stock Ubuntu wallpaper and demo data: dot-ui → a colour → Glass UI →
+Sapphire → Crimson Gold → Quick Settings → light mode → app grid → lock screen.
+
+![Theme tour](Preview/Theme/theme-tour.gif)
+
+| Glass UI · dark | Glass UI · light |
+|---|---|
+| ![Glass UI, dark](Preview/Theme/glass-dark.jpg) | ![Glass UI, light](Preview/Theme/glass-light.jpg) |
+| **Lock screen** | **App grid on glass (icons in black and white)** |
+| ![Lock screen](Preview/Theme/lock-screen.jpg) | ![App grid](Preview/Theme/app-grid.jpg) |
 
 ### Full tour (17 Dec 2026)
 
@@ -119,6 +134,55 @@ cover: Suzanne Valadon, *Portrait of Erik Satie*. Both are public domain, from W
 
 ## What's new
 
+### v4 · 22 Dec 2026
+**Theme** (a new DOT-UI page)
+* **Style:** *dot-ui* (solid black cards, as before) or **Glass UI**: widgets, Quick Settings and the dock become
+  frosted glass made from your wallpaper. The frosted picture is made once per wallpaper, so it costs nothing while
+  you work, and rounded corners stay clean. Dark mode is smoky glass, light mode milky glass; Quick Settings has
+  no outline and a lighter glass in dark mode. The notch stays black.
+* On Glass UI, app icons in the dock and the app grid sit on glass plates and are shown in black and white.
+  The icons themselves are not changed.
+* **Accent colour:** *Default* or one of 15 colours (Champagne, Rose gold, Platinum, Sage, Mint, Ocean, Ice blue,
+  Sapphire, Lavender, Amethyst, Peach, Sand, Forge, Crimson Gold, Verdant). One choice recolours, at once, the
+  widget text and drawings (Glyph, weather icons, clock hands, rings), the notch, and Quick Settings (active tiles,
+  brightness and volume bars, switches). Each colour has a bright shade for dark mode and a deep shade for light mode.
+* **Crimson Gold** is two-tone: gold numbers and text, red labels, rings, weather icons, minutes and active tiles.
+* Colours now reach every widget layout (the horizontal Screen Time dots, music buttons and to-do input kept
+  their own colours before).
+
+**Lock screen** (new extension `dot-lock@local`, set up in DOT-UI › Theme)
+* Your own picture or the desktop picture, with blur (off / soft / strong) and dim. The blur is kept light enough
+  that the picture stays recognisable.
+* Widgets on the lock screen: weather, battery, calendar, now playing and a note. Drag them into a corner or under
+  the clock; remove one, or all. The clock and widgets use your accent colour.
+
+**Login screen picture** (optional, needs your password once): `~/dot-ui/login-screen` builds a copy of Ubuntu's
+own login-screen theme with your lock picture behind it and installs it as an alternative, with an undo script.
+See *Part 3* of the Setup guide.
+
+**Studio** has its own app icon (a photo studio: softbox light and camera).
+
+**Laptop lid:** on some laptops (here an MSI GF65) closing the lid also sends a short power-button press, which
+opened GNOME's "Power Off in 60 seconds" window. The power button is now set to do nothing
+(`power-button-action = nothing`); shut down from the system menu.
+
+**Removed:** the app icon skins (circle and tile icons). App icons are Ubuntu's own (Yaru); the WhiteSur icon theme
+is no longer shipped.
+
+### v3.2 · 20 Dec 2026
+**Lumi for LibreOffice: a Design step.** Lumi can now format a document as well as write it.
+* The LibreOffice panel has steps *04 Build & Design* and *05 Export*, and a task row: *Chat / Design / Pictures*.
+* Design uses the Qwen3-VL 8B picture model (optional download, see the Setup guide). It looks at the page and
+  changes **formatting only**: fonts, sizes, spacing, colours, headings and tables. It never rewrites your text.
+* 9 design presets: corporate, minimal, modern, academic, editorial, pitch, light, dark and monochrome.
+
+**Lumi in the notch**
+* Lumi is now the last tab of the notch (the old full-screen takeover is gone).
+* Faster start: GPT-OSS loads in about 3–5 s on an RTX 2060, and a fixed system prompt lets llama.cpp reuse
+  its prompt cache, so the first answer comes sooner.
+* The microphone is only open while Lumi is listening. Brightness changes use GNOME's own brightness control.
+  One sentence can carry several switches ("turn on dark mode and Wi-Fi").
+
 ### v3.1 · 19 Dec 2026
 **Studio**: a new dot-ui photo editor (app menu › *Studio*, or open a photo with it from Files)
 * Manual editing: light, colour, colour mixer, curves, detail, effects and 8 looks; crop, straighten, rotate, flip;
@@ -177,9 +241,7 @@ protocol. Incoming files ask first, with the PIN shown.
 one-time permission (a udev rule, see the Setup guide).
 
 **Look**
-* Circle app icons: every app's own logo on a round plate (Nothing-Circle, dark and light). They are
-  made on your computer from the apps you have installed (`dot-ui/icons/make-circle-icons.py`), so other
-  makers' logos are not shipped in this repo.
+* Circle app icons (removed again in v4).
 
 **Removed:** Cartouche (Dynamic Island), Glyph sync, the Bluetooth 3D view, browser screen share and the
 screen-reading agent.
@@ -271,8 +333,8 @@ Then **log out and back in**. That's it.
   (the boot splash is a separate, optional script you run yourself).
 * **Saves first:** your current files and settings go to `~/.local/share/nothing-setup-backups/<date>/`
   with a `restore.sh` that puts everything back.
-* **Changes about 17 GNOME settings** (fonts, accent colour, window buttons, dock, top bar, enabled
-  extensions). Skip them with `--no-settings`; see every step with `--dry-run`.
+* **Changes about 20 GNOME settings** (fonts, accent colour, window buttons, dock, top bar, power button,
+  enabled extensions). Skip them with `--no-settings`; see every step with `--dry-run`.
 * **Doesn't install packages.** If a few optional ones are missing (`python3-gi`, `zenity`,
   `power-profiles-daemon`…), it prints the command and lets you decide.
 * It's plain Bash: read it before running it, it's [one file](install.sh).
@@ -283,7 +345,7 @@ Then **log out and back in**. That's it.
 |---|---|---|
 | Weather and forecast | [open-meteo.com](https://open-meteo.com) (city name → coordinates, then the forecast) | every 30 min while the widget is on |
 | Media widget cover art | YouTube search + thumbnail, with the track title and channel | only for music playing **in a browser** that has no cover art. Turn it off with `"youtubeThumbnails": false` in `~/.config/nothing-widgets/config.json` |
-| Cover art in the Dynamic Island and media widget | the web address your music player gives for the cover (e.g. Spotify's image server) | when a track has online cover art |
+| Cover art in the notch and media widget | the web address your music player gives for the cover (e.g. Spotify's image server) | when a track has online cover art |
 | "Use My Location" (weather) | GNOME Location Services | off by default |
 | Song lyrics in the notch | [lrclib.net](https://lrclib.net) (track title and artist) | while music plays with lyrics on |
 | Share | your phone, directly over your Wi-Fi network (mDNS) and Bluetooth | only while Share is on |
@@ -322,7 +384,7 @@ No git? Download the ZIP from the green **Code** button on GitHub, extract it, a
 6. Optional extras that need `sudo` (the installer never uses sudo itself):
    ```bash
    sudo ~/dot-ui/boot/fast-boot.sh           # boot straight to Ubuntu, no GRUB menu (tap Esc for Windows)
-   sudo ~/dot-ui/plymouth-mac/install.sh     # macOS-style boot (silent; add --with-chime for a startup sound)
+   sudo ~/dot-ui/plymouth-mac/install.sh     # black boot splash with the Ubuntu logo (silent; --with-chime adds a sound)
    ```
    Undo: `sudo ~/dot-ui/boot/fast-boot.sh --undo`, `sudo ~/dot-ui/plymouth-mac/restore.sh`.
 
@@ -340,8 +402,8 @@ Two parts: the desktop (one command) and, if you want them, the AI parts.
    ./install.sh               # do it
    ```
 2. Log out and back in. `./install.sh --check` confirms everything is in place.
-3. Circle app icons are made from your installed apps during the install (needs `python3-pil`).
-   Install new apps later? Run `python3 ~/dot-ui/icons/make-circle-icons.py --install` again.
+3. Open DOT-UI › Theme to pick the style (dot-ui or Glass UI), a colour, and the lock-screen picture and widgets.
+   Glass UI needs `python3-pil` (it makes the frosted picture).
 
 ### Part 2: the AI parts (optional)
 **You need:** an NVIDIA GPU with 6 GB+ VRAM and the NVIDIA driver, 16 GB RAM (14 GB works), about 25 GB of
@@ -368,7 +430,7 @@ ldd build/bin/libggml-cuda.so | grep cudart     # must say libcudart.so.13, not 
   ```bash
   HF_HOME=~/.cache/huggingface ~/llama.cpp/build/bin/llama-server -hf ggml-org/gpt-oss-20b-GGUF -ngl 0 --port 8099
   ```
-  When it says `server is listening`, press Ctrl+C. Later loads take about 20 s.
+  When it says `server is listening`, press Ctrl+C. After that, F5 loads it in a few seconds.
 
 **3. Lumi's Python tools and voice**
 ```bash
@@ -404,12 +466,22 @@ Put these four files in `~/models/flux/`:
 Downloads the subject, select, eraser and upscale models (about 250 MB) into `~/models`. They use Lumi's Python
 venv from step 3. The manual editing in Studio works without them.
 
-**6. LibreOffice**
+**6. Qwen3-VL 8B, the picture model for the Design step (optional, about 8 GB)**
+```bash
+mkdir -p ~/models/vl && cd ~/models/vl
+B=https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/main
+curl -L -C - -o Qwen3-VL-8B-Instruct-Q6_K.gguf $B/Qwen3-VL-8B-Instruct-Q6_K.gguf
+curl -L -C - -o mmproj-8B-F16.gguf $B/mmproj-F16.gguf
+```
+It uses the same llama.cpp as step 2. Only one model is on the graphics card at a time: Lumi switches between
+GPT-OSS and Qwen3-VL by itself.
+
+**7. LibreOffice**
 * The **Lumi** menu + Writing Tools toolbar: DOT-UI › Lumi › LibreOffice › Install
   (or `cd ~/dot-ui/libreoffice && ./build.sh && unopkg add --force ghost-tools.oxt`). Restart LibreOffice.
 * The sparkle chat button needs nothing extra: open a Writer, Calc or Impress document.
 
-**7. Use it**
+**8. Use it**
 * **F5** wakes Lumi, F5 again sends it to sleep.
 * Select text → pen button → Writing Tools. In LibreOffice → sparkle button → chat.
 
@@ -421,7 +493,15 @@ systemctl --user enable --now dot-ui-mouse.service
 # boot extras
 sudo ~/dot-ui/boot/fast-boot.sh
 sudo ~/dot-ui/plymouth-mac/install.sh
+# your lock picture behind the login screen (rebuild after changing the picture or after Ubuntu theme updates)
+python3 ~/dot-ui/login-screen/make.py && pkexec bash ~/dot-ui/login-screen/install.sh
+pkexec bash ~/dot-ui/login-screen/undo.sh          # Ubuntu's own login screen again
 ```
+The login screen is drawn by the system before you sign in, so extensions can't change it; this kit only adds a
+theme file (an `update-alternatives` choice) and never edits Ubuntu's own. If the login screen ever fails to show,
+press Ctrl+Alt+F3, sign in and run `sudo bash ~/dot-ui/login-screen/undo.sh`. `make.py` needs
+`glib-compile-resources`; if it isn't installed, it unpacks Ubuntu's `libgio-2.0-dev-bin` package into its own
+folder (nothing is installed).
 
 ---
 
@@ -430,10 +510,11 @@ sudo ~/dot-ui/plymouth-mac/install.sh
 ### Look
 | Item | Where it goes |
 |---|---|
-| **Nothing-macOS** GTK theme, dark + **Nothing-macOS-Light** (the switch follows Settings → Appearance) | `~/.themes/` |
-| **WhiteSur-grey** icons, **WhiteSur-cursors** | `~/.local/share/icons/` |
+| The dot-ui GTK and Shell theme, dark + light (the switch follows Settings → Appearance; the folders keep their first names, `Nothing-macOS` and `Nothing-macOS-Light`, so earlier installs keep working) | `~/.themes/` |
+| App icons: Ubuntu's own Yaru (no skins). Cursor: **WhiteSur-cursors** | `~/.local/share/icons/` |
+| Studio app icon | `~/.local/share/icons/hicolor/scalable/apps/org.dotui.Studio.svg` |
 | Fonts: Space Grotesk, Space Mono, Doto (included); Ndot, NType 82 (Nothing's fonts, **not included**, see below) | `~/.local/share/fonts/nothing/` |
-| macOS-style window buttons and red accent for GTK 3/4 apps (`gtk.css`, `settings.ini`) | `~/.config/gtk-3.0`, `~/.config/gtk-4.0` |
+| Window buttons and red accent for GTK 3/4 apps (`gtk.css`, `settings.ini`) | `~/.config/gtk-3.0`, `~/.config/gtk-4.0` |
 | The same style inside snap apps (symlinks) | `~/snap/<app>/current/.config/gtk-*` |
 | Wallpapers (Nothing dots, dark/light) | `~/.local/share/backgrounds/` |
 | VS Code native title bar (`window.titleBarStyle: native`) | VS Code `settings.json` |
@@ -441,11 +522,12 @@ sudo ~/dot-ui/plymouth-mac/install.sh
 ### GNOME settings (dconf)
 * Interface: red accent, dark style, Space Grotesk 11 / Space Mono 11, theme, icons, cursor,
   weekday in the clock.
-* Windows: buttons `minimize, maximize, close` with the app menu on the left (macOS order);
+* Windows: buttons `minimize, maximize, close` with the app menu on the left;
   bold Space Grotesk titles; GNOME edge-tiling off (tiling-assistant settings kept).
 * Dock (Ubuntu Dock): at the bottom, auto-hide, 44 px icons, translucent black, red
   running-app dots.
-* Desktop icons start bottom-left; dimmed tray icons; User Themes set to Nothing-macOS.
+* Desktop icons start bottom-left; dimmed tray icons; User Themes set to the dot-ui shell theme.
+* Power button: does nothing (stops the "Power Off" window some laptops trigger when the lid closes).
 * Enabled extensions and favourite apps in the dock. Extensions you already have stay on.
 
 ### Extensions (`~/.local/share/gnome-shell/extensions/`)
@@ -453,9 +535,10 @@ sudo ~/dot-ui/plymouth-mac/install.sh
 |---|---|
 | **nothing-widgets@local** | Desktop widgets: large/digital/analog clock, date, battery, weather (with 5-day forecast and optional *Use My Location*), media, photo, performance (CPU/GPU/RAM), **Screen Time**, **Glyph Matrix**. Right-click a widget for layout (vertical/horizontal), size, Add Widget and Widget Settings. Drag a widget to move it. **Smart stacks:** drop a widget on another of exactly the same size to stack them, then scroll over the stack to turn it like a Ferris wheel (right-click → *Take … Out of Stack* / *Unstack All*). **Battery** is a detailed 340×246 card by default: dot-matrix %, time left and "until", 40 charge dots or the last 24 h graph (click to switch), change since plugging in/out, watts, live mA and battery health; right-click → *Compact Battery* for the old rings (which also show Bluetooth device batteries). **Screen Time (horizontal)** shows today's total, your average and the top 3 apps. A widget that changes size moves to a free spot instead of covering others. |
 | **nothing-display@local** | Display tile in Quick Settings plus **Super+P** switcher (laptop / HDMI / both). While an external screen is in use, closing the lid keeps the computer on (a logind lid-switch inhibitor); unplug or choose *PC screen only* and the lid suspends as usual. |
-| **dot-ui@local** | Quick Settings tiles: **Storage** (space, cleanup), **Wellbeing** (per-app screen time, daily limits), **GPU** (Intel/RTX status, power profile, which apps use the RTX), **Lumi**, **Share**. The **dot-ui notch**, **Lumi** (F5), **Writing Tools** (pen button, Ctrl+Alt+W) and the **Lumi for LibreOffice** button. "Details…" opens the full DOT-UI window (Storage, Wellbeing, GPU, Widgets, Notch, Lumi, Share, Devices pages). |
+| **dot-ui@local** | **Theme**: accent colour for widgets, notch and Quick Settings, and **Glass UI** (frosted widgets, Quick Settings and dock from your wallpaper; icons on glass plates). Quick Settings tiles: **Storage** (space, cleanup), **Wellbeing** (per-app screen time, daily limits), **GPU** (Intel/RTX status, power profile, which apps use the RTX), **Lumi**, **Share**. The **dot-ui notch**, **Lumi** (F5), **Writing Tools** (pen button, Ctrl+Alt+W) and the **Lumi for LibreOffice** button. "Details…" opens the full DOT-UI window (Storage, Wellbeing, GPU, Theme, Widgets, Notch, Lumi, Share, Devices pages). |
+| **dot-lock@local** | The custom lock screen: your picture with blur and dim, the clock in your accent colour, and widgets (weather, battery, calendar, now playing, note) in the corners or under the clock. Set up in DOT-UI › Theme. |
 | **quick-pages@local** | Quick Settings tiles show 3 rows at a time with page dots, like Windows 11. Change page with the mouse wheel, by dragging anywhere over the tiles (left/right/up/down), or by clicking a dot. The page slide-in animates the new page (fixed: a one-frame line used to flash over the battery percentage). |
-| **user-theme** | Applies the Nothing-macOS shell theme. |
+| **user-theme** | Applies the dot-ui shell theme. |
 
 ### Data and config
 | Item | Location |
@@ -464,6 +547,8 @@ sudo ~/dot-ui/plymouth-mac/install.sh
 | Display switcher setup (ultrawide on HDMI-1) | `~/.config/nothing-widgets/display.json` |
 | **8 imported Glyph Museum glyphs** (community designs, each file links to its post and author) | `~/.config/nothing-widgets/glyphs/` |
 | GPU profile + per-app GPU choices | `~/.config/dot-ui/gpu.json` |
+| Theme: style, accent colour, lock-screen picture and widgets | `~/.config/dot-ui/theme.json` (the GitHub copy uses the desktop picture) |
+| Login-screen picture kit | `~/dot-ui/login-screen/` (`make.py`, `install.sh`, `undo.sh`) |
 | DOT-UI app (Python backend + HTML UI) | `~/dot-ui/app/` |
 | Hidden launcher used by "Details…" | `~/.local/share/applications/org.dotui.Suite.desktop` |
 | Notch command | `~/.local/bin/dotui-notch` |
@@ -471,10 +556,10 @@ sudo ~/dot-ui/plymouth-mac/install.sh
 | Lumi (daemon, voice, app tools) | `~/dot-ui/ghost/` (Python venv made in the Setup guide) |
 | Lumi for LibreOffice chat panel | `~/dot-ui/office/` |
 | LibreOffice add-on (Lumi menu) | `~/dot-ui/libreoffice/` |
-| Share, mouse remapper, circle-icon maker | `~/dot-ui/share/`, `~/dot-ui/devices/`, `~/dot-ui/icons/` |
+| Share, mouse remapper | `~/dot-ui/share/`, `~/dot-ui/devices/` |
 | Studio photo editor (its AI models: `~/models/studio`, `~/models/rembg`) | `~/dot-ui/studio/`, menu entry *Studio* |
 | GPT-OSS launcher (chat in the browser, port 8080) | `~/llama.cpp/start-gpt-oss.sh`, menu entry *GPT-OSS Chat* |
-| Boot extras (need `sudo`, see step 6 above) | `~/dot-ui/boot/` (fast boot), `~/dot-ui/plymouth-mac/` (macOS-style splash) |
+| Boot extras (need `sudo`, see step 6 above) | `~/dot-ui/boot/` (fast boot), `~/dot-ui/plymouth-mac/` (Ubuntu-logo splash) |
 | Wellbeing history (only with `--with-data`) | `~/.local/share/dot-ui/wellbeing.db` |
 
 Paths in the package use the placeholder `/home/USER`; the installer rewrites them to your
@@ -517,16 +602,16 @@ home folder.
 | Thing | Why |
 |---|---|
 | NVIDIA driver, kernel | The Ubuntu installer handles them ("third-party software"). |
-| GRUB fast boot, macOS-style splash | Need `sudo`, so `install.sh` only copies them. Run them yourself (Fresh install, step 6). |
+| GRUB fast boot, boot splash, login-screen picture | Need `sudo`/your password, so `install.sh` only copies them. Run them yourself (Fresh install, step 6; Setup guide, Part 3). |
 | Partition changes (8 GB merge) | One-off disk operation, not a setting. |
-| Old DOT-UI boot splash (Plymouth) | Replaced by the Ubuntu Mac splash. The source is kept in `~/dot-ui/plymouth/` if you ever want it back. |
+| Old DOT-UI boot splash (Plymouth) | Replaced by the Ubuntu-logo splash (`plymouth-mac`). The source is kept in `~/dot-ui/plymouth/` if you ever want it back. |
 | Glyph sync (music / notifications / calls) | Tried, then removed at your request. |
 | Nothing's own fonts (NType 82, Ndot 55, Nothing Font 5x7) | Copyrighted by Nothing, so not redistributed here. If you have the font files, drop them into `files/fonts/nothing/` before running `./install.sh` (or into `~/.local/share/fonts/nothing/` afterwards). Without them the widgets fall back to Space Grotesk / Space Mono / Doto and still work. |
-| Personal wallpaper | Not redistributable. The Nothing dot wallpapers (dark/light) are included. |
+| Personal wallpaper, lock-screen picture | Not redistributable / personal. The Nothing dot wallpapers (dark/light) are included; the Glass UI picture and the login-screen picture are made on your computer from your own wallpaper. |
 | Steam games, snap apps, browser data | Reinstall apps normally. They sync their own data. |
 | Your password or any login | Never stored anywhere in this package. |
 | AI models and the llama.cpp / stable-diffusion.cpp builds | Too big and under their own licences: the [Setup guide](#setup-guide) builds and downloads them. |
-| Circle app icons | Made from your own installed apps during install; other makers' logos are not shipped. |
+| App icon skins, WhiteSur icons | Removed in v4: app icons are Ubuntu's own. |
 | Test screenshots, films and disk scripts | Machine-specific; the tests in `dot-ui/dev` recreate their output. |
 | Unused `WhiteSur-Dark-solid` theme, Steam-generated icons | Not part of the customisation. |
 
@@ -550,7 +635,7 @@ GNOME Shell (its own settings, config copy and state folder, so your live deskto
 from `dot-ui/dev/tests/`, saving screenshots and a log.
 
 To publish the update to GitHub, collect with `PUBLIC=1` (leaves out test screenshots, films and file
-backups); Nothing fonts, personal wallpapers, circle icons and screen-time data stay out through `.gitignore`:
+backups); Nothing fonts, personal wallpapers and screen-time data stay out through `.gitignore`:
 ```bash
 cd ~/Downloads/Nothing-Ubuntu-Setup && PUBLIC=1 ./update-backup.sh
 git tag -a rollback-$(date +%F)-github origin/main -m "before update"   # a way back
@@ -564,9 +649,11 @@ git add -A && git commit -m "Update" && git push
 * Undo one install: `~/.local/share/nothing-setup-backups/<date>/restore.sh`, then log out.
   This restores the files and GNOME settings exactly as they were before that run.
 * Turn everything off but keep the files: open the **Extensions** app and switch off
-  Nothing Widgets / Nothing Display / DOT-UI / Quick Settings Pages. Then, in
+  Nothing Widgets / Nothing Display / DOT-UI / DOT-UI lock screen / Quick Settings Pages. Then, in
   Settings → Appearance, pick the default style.
 * Boot extras: `sudo ~/dot-ui/boot/fast-boot.sh --undo`, `sudo ~/dot-ui/plymouth-mac/restore.sh`.
+* Login-screen picture: `pkexec bash ~/dot-ui/login-screen/undo.sh`.
+* Power button back to asking: `gsettings set org.gnome.settings-daemon.plugins.power power-button-action interactive`.
 
 ---
 
@@ -588,8 +675,13 @@ git add -A && git commit -m "Update" && git push
 | Lumi answers slowly / runs out of memory | Close games and other GPU apps; it needs about 5.5 GB of VRAM. |
 | No pictures in Lumi for LibreOffice | stable-diffusion.cpp or a model file is missing: Setup guide, step 4. |
 | No sparkle button on LibreOffice | Log out and in after installing; it shows only on Writer, Calc and Impress documents (not the Start Center or the template chooser). |
-| LibreOffice has no Lumi menu | Install the add-on (Setup guide, step 5) and restart LibreOffice. |
+| LibreOffice has no Lumi menu | Install the add-on (Setup guide, step 7) and restart LibreOffice. |
 | Mouse remapping does nothing | Give the one-time permission (Setup guide, Part 3), then unplug and replug the mouse. |
+| Lock screen looks like GNOME's own | DOT-UI › Theme › Lock screen: turn on the lock screen extension, then log out and in. It shows when you lock (Super+L, lid, screen timeout). |
+| After a restart the login screen is Ubuntu's | That screen comes before you sign in and is not the lock screen. For your picture there, see *Part 3* of the Setup guide. |
+| Lock picture looks like plain fog | Set Blur to *Soft* or *Off* in DOT-UI › Theme. |
+| Glass UI looks solid | Needs `python3-pil`; then switch the style off and on again in DOT-UI › Theme. |
+| "Power Off in 60 seconds" after opening the lid | The laptop sends a power-button press with the lid; the installer sets the power button to do nothing. |
 | GRUB menu still appears | It shows once after a failed boot, on purpose. Otherwise run `sudo ~/dot-ui/boot/fast-boot.sh` again after big updates. |
 
 `AUDIT.md` lists every customisation and its exact location.
@@ -616,23 +708,24 @@ Full licence texts are in [`LICENSES/`](LICENSES).
 
 | Part | Source | Licence |
 |---|---|---|
-| WhiteSur icons | [vinceliuice/WhiteSur-icon-theme](https://github.com/vinceliuice/WhiteSur-icon-theme) | GPL-3.0 |
 | WhiteSur cursors | [vinceliuice/WhiteSur-cursors](https://github.com/vinceliuice/WhiteSur-cursors) | GPL-3.0 |
-| Nothing-macOS GTK / Shell theme (recoloured and modified) | based on [vinceliuice/WhiteSur-gtk-theme](https://github.com/vinceliuice/WhiteSur-gtk-theme) | MIT |
+| dot-ui GTK / Shell theme (recoloured and modified) | based on [vinceliuice/WhiteSur-gtk-theme](https://github.com/vinceliuice/WhiteSur-gtk-theme) | MIT |
+| Login-screen kit: copies Ubuntu's Yaru shell theme on your computer (not included) | [ubuntu/yaru](https://github.com/ubuntu/yaru) | GPL-3.0 / CC BY-SA 4.0 |
 | User Themes extension | [GNOME Shell Extensions](https://gitlab.gnome.org/GNOME/gnome-shell-extensions) | GPL-2.0 or later |
 | Space Grotesk, Space Mono, Doto | Google Fonts ([Space Grotesk](https://github.com/floriankarsten/space-grotesk), [Space Mono](https://github.com/googlefonts/spacemono), [Doto](https://github.com/oliverlalan/Doto)) | SIL Open Font License 1.1 |
 | Weather data | [open-meteo.com](https://open-meteo.com) | CC BY 4.0 |
 | Sample photo in the photo widget (`assets/sample.jpeg`) | [jaxparrow07/nothing-kde-widgets](https://github.com/jaxparrow07/nothing-kde-widgets) | GPL-3.0 |
-| Wallpaper in the screenshots: *Snowy Ubuntu* (not included) | moskalenko-v, Ubuntu 26.04 wallpapers | CC BY-SA 4.0 |
+| Wallpapers in the screenshots (not included): *Snowy Ubuntu* and other Ubuntu 26.04 wallpapers | Ubuntu 26.04 wallpapers (moskalenko-v and others) | CC BY-SA 4.0 |
 | Demo music and cover (not included, fetched by `fetch-media.sh`) | Michael Laucke, *Gymnopédies 1 & 2*; Suzanne Valadon, portrait of Erik Satie | Public domain |
 | llama.cpp (not included, built by you) | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
 | GPT-OSS 20B (not included, downloaded) | [OpenAI](https://huggingface.co/openai/gpt-oss-20b), GGUF by [ggml-org](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF) | Apache-2.0 |
+| Qwen3-VL 8B Instruct (not included, downloaded) | [Qwen](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct), GGUF by [unsloth](https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF) | Apache-2.0 |
 | stable-diffusion.cpp (not included) | [leejet/stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | MIT |
 | FLUX.1 Kontext [dev] (not included) | [Black Forest Labs](https://huggingface.co/black-forest-labs/FLUX.1-Kontext-dev) | FLUX.1 [dev] Non-Commercial License |
 | Voice: onnx-asr, Silero VAD, Parakeet TDT (not included, downloaded) | [istupakov/onnx-asr](https://github.com/istupakov/onnx-asr), [snakers4/silero-vad](https://github.com/snakers4/silero-vad), [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | MIT, MIT, CC-BY-4.0 |
 | Studio models: IS-Net (rembg), MobileSAM, LaMa, Real-ESRGAN (not included, downloaded) | [danielgatis/rembg](https://github.com/danielgatis/rembg), [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | Apache-2.0, Apache-2.0, Apache-2.0, BSD-3-Clause |
 | Lyrics | [lrclib.net](https://lrclib.net) | free API |
-| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio, mouse remapper, boot splash & chime, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | |
+| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio and its icon, Theme page, Glass UI, dot-lock lock screen, login-screen kit, mouse remapper, boot splash & chime, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | |
 
 **Glyph Museum glyphs.** The 8 imported glyphs in `files/config/nothing-widgets/glyphs/` are community
 designs from [Glyph Museum](https://glyphmuseum.com); each file links to its post. Thanks to their authors:
@@ -650,4 +743,4 @@ designs from [Glyph Museum](https://glyphmuseum.com); each file links to its pos
 
 If you made one of these and want it credited differently or removed, open an issue.
 
-An unofficial, independent fan project: not affiliated with or endorsed by Nothing Technology Limited, Apple or Canonical. "Nothing", "Nothing OS", "macOS" and "Ubuntu" are trademarks of their owners and are used here only to describe the style this setup is inspired by.
+An unofficial, independent fan project: not affiliated with or endorsed by Nothing Technology Limited or Canonical. "Nothing", "Nothing OS" and "Ubuntu" are trademarks of their owners and are used here only to describe the style this setup is inspired by.

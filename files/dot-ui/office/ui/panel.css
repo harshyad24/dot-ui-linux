@@ -194,3 +194,28 @@ body.dropping #app { outline: 2px dashed var(--red); outline-offset: -6px; }
 #brain.hidden { display: none; }
 #brain { appearance: none; -webkit-appearance: none; background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 9px center / 9px 6px; padding-right: 22px; }
 #brain option { background: var(--bg, #111); color: var(--text); }
+
+/* ----- step 4 design + step 5 export ----- */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* one model for one job: Chat (GPT-OSS) · Design (Qwen3-VL) · Pictures (FLUX) */
+.tasks { display: flex; flex-direction: column; gap: 6px; margin-bottom: 7px; }
+.tasks .seg { display: flex; }
+.tasks .seg button { flex: 1; padding: 5px 4px; }
+.tasks .seg button small { display: block; font-size: 8px; opacity: .65; letter-spacing: .5px; }
+.tasks .sub { display: flex; gap: 6px; align-items: center; }
+.tasks .sub .k { font: 9px 'NType 82 Mono', monospace; letter-spacing: 1px; color: var(--soft); }
+.picgrid { display: grid; gap: 8px; margin-top: 8px; }
+.picgrid .one { border: 1px solid var(--line); border-radius: 12px; padding: 6px; }
+.picgrid img { width: 100%; border-radius: 8px; display: block; cursor: zoom-in; }
+.picgrid .img { display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--line); color: var(--soft); font-size: 12px; }
+.picgrid .row { margin-top: 6px; }
+.chips button { padding: 6px 11px; border-radius: 99px; border: 1px solid var(--line); background: transparent; font-size: 12px; }
+.chips button.on { background: var(--btn); color: var(--btn-text); border-color: var(--btn); }
+.ba { display: flex; flex-direction: column; gap: 8px; }
+.ba div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ba img { width: 100%; border-radius: 6px; border: 1px solid var(--line); cursor: zoom-in; background: #fff; }
+.ba div:first-child::before, .ba div:first-child::after { display: none; }
+.dl { margin: 0; padding-left: 16px; color: var(--soft); font-size: 12px; display: flex; flex-direction: column; gap: 3px; }
+.dl b { color: var(--text); font-weight: 600; margin-right: 4px; }
+.chg .tick { font-size: 12px; line-height: 1.35; align-items: flex-start; }
+.chg .tick b { font-weight: 600; margin-right: 4px; }

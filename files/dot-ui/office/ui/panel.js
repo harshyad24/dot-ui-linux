@@ -9,7 +9,10 @@ const S = {app: 'calc', doc: '', model: 'off', docs: {}, mode: localStorage.getI
 let nid = 0;
 const owner = {};                         // request id -> doc key
 const key = () => `${S.app}:${S.doc}`;
-const D = (k = key()) => (S.docs[k] ??= {app: S.app, doc: S.doc, items: [], history: [], busy: null, status: '', studio: null});
+const D = (k = key()) => (S.docs[k] ??= {app: S.app, doc: S.doc, items: [], history: [], busy: null, status: '', studio: null, task: 'chat'});
+const picReq = {};                       // request id -> Pictures card
+const TASKS = [['chat', 'CHAT', 'GPT-OSS'], ['design', 'DESIGN', 'QWEN3-VL'], ['pictures', 'PICTURES', 'FLUX']];
+const PIC_SHAPES = [['16:9', 'WIDE'], ['4:3', '4:3'], ['1:1', 'SQUARE']];
 
 const SUGG = {
   calc: [['Analyse this data:', 'what stands out?'], ['Make a report', 'of this data with formulas and charts'],
@@ -18,6 +21,7 @@ const SUGG = {
            ['Write an article', 'about a topic you name']],
   impress: [['Make a presentation', 'about a topic, with pictures'], ['Pitch deck', 'for a new product'],
             ['Lesson slides', 'for a class']],
+  design: ['Design this document', 'style, sizes, pictures · Qwen3-VL'],
 };
 const TOOLS = [['expand', 'Expand'], ['improve', 'Improve'], ['shorter', 'Shorter'], ['grammar', 'Grammar']];
 const TONES = ['Formal', 'Friendly', 'Confident', 'Simple', 'Persuasive'];
@@ -86,6 +90,24 @@ function ask(text) {
   const d = D();
   if (!text || d.busy)
     return;
+  if (S.app !== 'calc' && d.task === 'pictures') {            // FLUX alone: the user's words are the picture prompt
+    d.items.push({t: 'user', text});
+    const it = {t: 'pics', prompt: text, n: d.picN || 1, aspect: d.picAspect || (S.app === 'impress' ? '16:9' : '4:3'), pics: {}, order: []};
+    d.items.push(it);
+    picReq[request('pictures', {app: S.app, doc: S.doc, prompt: text, n: it.n, aspect: it.aspect, key: 'q'},
+      'Making the picture with FLUX…')] = it;
+    return;
+  }
+  if (S.app !== 'calc' && d.task === 'design') {              // Qwen3-VL alone: the words describe the look
+    d.items.push({t: 'user', text});
+    const it = designItem(d);
+    it.ds.style = 'custom';
+    it.ds.custom = text;
+    it.ds.res = null;
+    dsReq[request('design', {app: S.app, doc: d.doc || S.doc, style: 'custom', custom: text, dmode: it.ds.mode, passes: it.ds.passes},
+      'Designing with Qwen3-VL…')] = it.ds;
+    return;
+  }
   d.items.push({t: 'user', text});
   const st = d.studio, sel = st?.lastSel;
   if (st && st.step === 1 && sel && sel.e > sel.s && EDIT.test(text)) {     // text selected in a section box: change only that
@@ -150,6 +172,16 @@ function onEvent(ev) {
     }
     break;
   case 'image':
+    if (picReq[ev.id]) {
+      const it = picReq[ev.id];
+      const p = it.pics[ev.key] ??= {};
+      if (!it.order.includes(ev.key))
+        it.order.push(ev.key);
+      Object.assign(p, {state: ev.state, n: ev.n, total: ev.total, err: ev.text});
+      if (ev.state === 'ready')
+        p.path = ev.path;
+      break;
+    }
     if (st) {
       const p = st.pics[ev.key] ??= {};
       Object.assign(p, {state: ev.state, n: ev.n, total: ev.total});
@@ -169,7 +201,9 @@ function onEvent(ev) {
     }
     break;
   case 'images_done':
-    if (st)
+    if (picReq[ev.id])
+      picReq[ev.id].made = true;
+    else if (st)
       st.making = false;
     if (ev.model === false)
       d.items.push({t: 'err', text: 'GPT-OSS did not wake again. Press F5 twice to restart it.'});
@@ -179,6 +213,12 @@ function onEvent(ev) {
     d.history.push({role: 'assistant', content: ev.text});
     break;
   case 'applied': {
+    for (const it of d.items.filter(x => x.t === 'pics'))
+      for (const p of Object.values(it.pics))
+        if (p.apply === ev.id) {
+          p.inserted = ev.ok;
+          p.err = ev.ok ? '' : ev.text;
+        }
     const p = d.items.find(i => i.t === 'proposal' && i.apply === ev.id);
     if (p) {
       p.state = ev.ok ? 'inserted' : 'failed';
@@ -200,6 +240,32 @@ function onEvent(ev) {
         st.assembled = true;
     }
     break;
+  case 'designed': {
+    const ds = dsReq[ev.id];
+    if (ds) {
+      ds.res = ev;
+      ds.ticks = {};
+    }
+    break;
+  }
+  case 'design_reverted': {
+    const ds = dsReq[ev.id];
+    if (ds?.res) {
+      if (ev.groups === 'all')
+        ds.res.undone = true;
+      else {
+        ds.res.changes = ds.res.changes.filter(c => !ev.groups.includes(c.group));
+        ds.ticks = {};
+      }
+    }
+    break;
+  }
+  case 'exported': {
+    const ds = dsReq[ev.id];
+    if (ds)
+      ds.exported = ev;
+    break;
+  }
   case 'brains':
     S.brains = ev.list || S.brains;
     S.brain = ev.current || S.brain;
@@ -235,7 +301,8 @@ function render() {
   if (!d.items.length) {
     h += `<div class="hello"><h1>HELLO</h1><p>What should we make in ${APPNAME[S.app]}?</p><div class="sugg">` +
       SUGG[S.app].map(([a, b]) => `<button data-s="${esc(a + ' ' + b)}"><b>${esc(a)}</b><span>${esc(b)}</span></button>`).join('') +
-      (S.app === 'calc' ? '<button data-a="scan"><b>Scan a table</b><span>from a photo or picture → a real sheet</span></button>' : '') +
+      (S.app === 'calc' ? '<button data-a="scan"><b>Scan a table</b><span>from a photo or picture → a real sheet</span></button>'
+        : `<button data-a="design-card"><b>${SUGG.design[0]}</b><span>${SUGG.design[1]}</span></button>`) +
       '</div></div>';
   }
   d.items.forEach((it, i) => {
@@ -249,6 +316,10 @@ function render() {
       h += proposalCard(it, i);
     else if (it.t === 'rewrite')
       h += rewriteCard(it, i);
+    else if (it.t === 'design')
+      h += designCard(it, i, !!d.busy);
+    else if (it.t === 'pics')
+      h += picsCard(it, i, !!d.busy);
     else if (it.t === 'studio' && d.studio && i === d.items.findLastIndex(x => x.t === 'studio'))
       h += studioCard(d.studio, d);
   });
@@ -258,6 +329,25 @@ function render() {
   const bar = $('#seltools');
   bar.classList.toggle('hidden', S.app !== 'writer');
   bar.innerHTML = '<span class="k">SELECTION</span>' + toolChips('sel-tool', '', !!d.busy);
+  bar.classList.toggle('hidden', S.app !== 'writer' || d.task !== 'chat');
+  const tb = $('#tasks');
+  tb.classList.toggle('hidden', S.app === 'calc');
+  $('#ask .opts').classList.toggle('hidden', S.app !== 'calc' && d.task !== 'chat');   // answer mode + model: chat only
+  if (S.app !== 'calc') {
+    let th2 = '<span class="seg">' + TASKS.map(([k, n, m]) =>
+      `<button class="${d.task === k ? 'on' : ''}" data-a="task" data-v="${k}" ${d.busy ? 'disabled' : ''}>${n}<small>${m}</small></button>`).join('') + '</span>';
+    if (d.task === 'pictures')
+      th2 += '<div class="sub"><span class="k">HOW MANY</span><span class="seg">' + [1, 2, 3].map(n =>
+        `<button class="${(d.picN || 1) === n ? 'on' : ''}" data-a="picn" data-v="${n}">${n}</button>`).join('') + '</span>' +
+        '<span class="k">SHAPE</span><span class="seg">' + PIC_SHAPES.map(([k, n]) =>
+        `<button class="${(d.picAspect || (S.app === 'impress' ? '16:9' : '4:3')) === k ? 'on' : ''}" data-a="picshape" data-v="${k}">${n}</button>`).join('') + '</span></div>';
+    tb.innerHTML = th2;
+  }
+  $('#input').placeholder = S.app === 'calc' || d.task === 'chat' ? `Ask Lumi in ${APPNAME[S.app] || 'LibreOffice'}…`
+    : d.task === 'design' ? 'Describe a look (optional), e.g. warm café colours · or pick a style in the card'
+    : 'Describe the picture, e.g. a cosy café counter at sunrise, editorial photo';
+  $('#brainname').textContent = S.app === 'calc' || d.task === 'chat' ? (S.brains.find(([k]) => k === S.brain) || [0, 'GPT-OSS'])[1].split(' · ')[0]
+    : d.task === 'design' ? 'Qwen3-VL 8B' : 'FLUX';
   if (keepScroll)
     th.scrollTop = th.scrollHeight;
   const send = $('#send');
@@ -468,7 +558,7 @@ function rewriteCard(it, i) {
 }
 
 /* ----- Writer/Impress studio: 01 Content → 02 Visual planning → 03 Pictures → 04 Final review ----- */
-const NAMES = ['Content', 'Visual planning', 'Pictures', 'Final review'];
+const NAMES = ['Content', 'Visual planning', 'Pictures', 'Build & design', 'Export'];
 function studioCard(st, d) {
   const imp = st.app === 'impress';
   const parts = imp ? st.draft.slides : st.draft.sections;
@@ -538,28 +628,133 @@ function studioCard(st, d) {
         `<button data-a="regen" data-v="${p.key}" ${busy ? 'disabled' : ''}>${nv ? 'New version' : 'Regenerate'}</button></div></div>`;
     });
     h += `<div class="row"><button class="btn" data-a="back" data-v="2" ${busy ? 'disabled' : ''}>Edit plan</button><button class="btn main" data-a="confirm-pics" ${busy ? 'disabled' : ''}>Confirm selected →</button></div>`;
-  } else {
+  } else if (st.step === 4) {
     const nPics = st.plan.filter(p => p.include && st.pics[p.key]?.use && st.pics[p.key]?.path).length;
-    h += `<span class="tag">04 · DOCUMENT ENGINE</span><h2>Ready for assembly.</h2><p class="sub">The approved content and selected visuals go into the open ${imp ? 'presentation' : 'document'}.</p>`;
-    h += `<div class="kv"><span>${imp ? 'Slides' : 'Sections'}</span><span>${parts.length}</span><span>Selected pictures</span><span>${nPics}</span>` +
-      (imp ? `<span>Theme</span><span>${st.theme[0].toUpperCase() + st.theme.slice(1)}</span>` : '') + `<span>Into</span><span>${esc(d.doc || 'the open file')}</span></div>`;
-    if (imp)
-      h += '<div class="lbl">Presentation appearance</div><span class="seg">' + ['monochrome', 'light', 'dark'].map(t =>
-        `<button class="${st.theme === t ? 'on' : ''}" data-a="theme" data-v="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('') + '</span>';
-    h += `<div class="lbl">Also export a copy</div><div class="row" style="flex-wrap:wrap">` +
-      `<span class="tick ${st.exp.native ? 'on' : ''}" data-a="exp" data-v="native"><i></i>${imp ? 'PowerPoint (.pptx)' : 'Word (.docx)'}</span>` +
-      `<span class="tick ${st.exp.pdf ? 'on' : ''}" data-a="exp" data-v="pdf"><i></i>PDF</span></div>`;
-    st.newDoc ??= !!st.assembled;
-    h += `<div class="lbl">Where</div><span class="seg"><button class="${st.newDoc ? '' : 'on'}" data-a="where" data-v="0">Into ${esc(d.doc || 'the open file')}</button><button class="${st.newDoc ? 'on' : ''}" data-a="where" data-v="1">New document</button></span>`;
-    if (st.assembled && !st.newDoc)
-      h += `<div class="gate"><b>Already assembled once</b>Assembling into the same file adds a second copy below the first. Choose New document, or undo the first copy with Ctrl+Z.</div>`;
-    h += `<div class="gate ok"><b>All approved revisions kept</b>Text, picture choices and the pictures stay in Pictures › Lumi. Copies never replace a file.</div>`;
-    if (st.done)
-      h += `<div class="gate ${st.done.ok ? 'ok' : ''}"><b>${st.done.ok ? 'Completed' : 'Stopped'}</b>${esc(st.done.text)}${(st.done.saved || []).map(s => '<br>' + esc(s)).join('')}</div>`;
-    h += `<div class="row"><button class="btn" data-a="back" data-v="${st.plan.length ? 3 : 1}" ${busy ? 'disabled' : ''}>Back</button>` +
-      `<button class="btn main" data-a="assemble" ${busy || st.done?.ok ? 'disabled' : ''}>${st.done?.ok ? 'Assembled' : `Assemble ${imp ? 'presentation' : 'document'}`}</button></div>`;
+    if (!st.done?.ok) {
+      h += `<span class="tag">04 · DOCUMENT ENGINE</span><h2>Ready for assembly.</h2><p class="sub">The approved content and selected visuals go into the open ${imp ? 'presentation' : 'document'}. Then Lumi designs it.</p>`;
+      h += `<div class="kv"><span>${imp ? 'Slides' : 'Sections'}</span><span>${parts.length}</span><span>Selected pictures</span><span>${nPics}</span>` +
+        `<span>Into</span><span>${esc(d.doc || 'the open file')}</span></div>`;
+      st.newDoc ??= !!st.assembled;
+      h += `<div class="lbl">Where</div><span class="seg"><button class="${st.newDoc ? '' : 'on'}" data-a="where" data-v="0">Into ${esc(d.doc || 'the open file')}</button><button class="${st.newDoc ? 'on' : ''}" data-a="where" data-v="1">New document</button></span>`;
+      if (st.assembled && !st.newDoc)
+        h += `<div class="gate"><b>Already assembled once</b>Assembling into the same file adds a second copy below the first. Choose New document, or undo the first copy with Ctrl+Z.</div>`;
+      if (st.done)
+        h += `<div class="gate"><b>Stopped</b>${esc(st.done.text)}</div>`;
+      h += `<div class="row"><button class="btn" data-a="back" data-v="${st.plan.length ? 3 : 1}" ${busy ? 'disabled' : ''}>Back</button>` +
+        `<button class="btn main" data-a="assemble" ${busy ? 'disabled' : ''}>Assemble ${imp ? 'presentation' : 'document'}</button></div>`;
+    } else {
+      h += `<div class="gate ok"><b>Assembled</b>${esc(st.done.text)}</div>`;
+      st.ds ??= newDs(st.app);
+      h += designBlock(st.ds, 'studio', busy, true);
+    }
+  } else {
+    h += exportBlock(st.ds ??= newDs(st.app), 'studio', busy, imp, true);
   }
   return h + '</div>';
+}
+
+/* ----- step 4 design (Qwen3-VL 8B) and step 5 export; also a card of their own ("Design this document") ----- */
+const STYLES = [['auto', 'Lumi picks'], ['corporate', 'Corporate'], ['minimal', 'Minimal'], ['modern', 'Modern'], ['academic', 'Academic'],
+  ['editorial', 'Editorial'], ['pitch', 'Pitch deck'], ['light', 'Light'], ['dark', 'Dark'], ['monochrome', 'Monochrome'], ['custom', 'Custom…']];
+const DMODES = [['auto', 'Automatic'], ['approve', 'Let me approve'], ['fix', 'Only fix problems']];
+const newDs = app => ({app, style: 'auto', custom: '', mode: 'auto', passes: 2, res: null, ticks: {}, exp: {native: true, pdf: false}, exported: null});
+const dsReq = {};                       // request id -> design state
+function dsOf(ref) {
+  const d = D();
+  return ref === 'studio' ? d.studio?.ds : d.items[+ref]?.ds;
+}
+function designBlock(ds, ref, busy, inStudio) {
+  const imp = ds.app === 'impress', kind = imp ? 'slides' : 'pages';
+  let h = `<span class="tag">04 · DESIGN · QWEN3-VL 8B</span>`;
+  const r = ds.res;
+  if (!r || r.undone) {
+    h += `<h2>Design it.</h2><p class="sub">Lumi looks at the real ${kind}, applies a style and fixes what looks wrong: sizes, spacing, pictures, crowding. Words, numbers and pictures never change.</p>`;
+    if (r?.undone)
+      h += `<div class="gate ok"><b>Undone</b>The ${imp ? 'presentation' : 'document'} is back as it was before design.</div>`;
+    h += '<div class="lbl">Style</div><div class="chips">' + STYLES.map(([k, n]) =>
+      `<button class="${ds.style === k ? 'on' : ''}" data-a="dstyle" data-v="${k}" data-ds="${ref}">${n}</button>`).join('') + '</div>';
+    if (ds.style === 'custom')
+      h += `<textarea class="f" data-e="dcustom" data-ds="${ref}" rows="2" placeholder="Describe the look, e.g. warm café colours, friendly serif headings">${esc(ds.custom)}</textarea>`;
+    h += '<div class="lbl">How</div><span class="seg">' + DMODES.map(([k, n]) =>
+      `<button class="${ds.mode === k ? 'on' : ''}" data-a="dmode" data-v="${k}" data-ds="${ref}">${n}</button>`).join('') + '</span>';
+    h += '<div class="lbl">Checking passes</div><span class="seg">' + [1, 2, 3].map(n =>
+      `<button class="${ds.passes === n ? 'on' : ''}" data-a="dpass" data-v="${n}" data-ds="${ref}">${n}</button>`).join('') + '</span>';
+    h += `<div class="gate"><b>One model for this step</b>Lumi switches to Qwen3-VL 8B (about a minute), which looks at every ${imp ? 'slide (about 10 s each)' : 'page (up to a minute each)'}, and switches back to GPT-OSS at the end. A copy from before is kept.</div>`;
+    h += `<div class="row">${inStudio ? `<button class="btn" data-a="to-export" ${busy ? 'disabled' : ''}>Skip design</button>` : ''}` +
+      `<button class="btn main" data-a="design" data-ds="${ref}" ${busy || (ds.style === 'custom' && !ds.custom.trim()) ? 'disabled' : ''}>Design ${imp ? 'presentation' : 'document'}</button></div>`;
+    return h;
+  }
+  if (!r.ok) {
+    h += `<h2>Design stopped.</h2><div class="gate"><b>Nothing kept</b>${esc(r.text)}</div>` +
+      `<div class="row">${inStudio ? `<button class="btn" data-a="to-export">Skip design</button>` : ''}<button class="btn main" data-a="dagain" data-ds="${ref}" ${busy ? 'disabled' : ''}>Try again</button></div>`;
+    return h;
+  }
+  const n = r.changes.length, kept = r.changes.filter(c => ds.ticks[c.group] !== false).length;
+  h += `<h2>${r.mode === 'approve' ? 'Your call.' : 'Designed.'}</h2><p class="sub">${r.mode === 'approve' ? 'Every change is applied; untick what you don’t want and press Keep.' : 'Untick anything you don’t want, or undo all.'}</p>`;
+  h += `<div class="kv"><span>Style</span><span>${esc(r.theme)}</span><span>Changes</span><span>${n}</span>` +
+    (r.score ? `<span>Model's score</span><span>${r.score} / 10</span>` : '') + `<span>Took</span><span>${Math.round(r.secs / 60 * 10) / 10} min</span></div>`;
+  if (r.why)
+    h += `<p class="sub">${esc(r.why)}</p>`;
+  h += '<div class="lbl">Before → after</div><div class="ba">' + r.after.map((a, i) =>
+    `<div><img src="file://${encodeURI(r.before[i] || a)}?b" data-a="open" data-v="${esc(r.before[i] || a)}"><img src="file://${encodeURI(a)}?a" data-a="open" data-v="${esc(a)}"></div>`).join('') + '</div>';
+  if (r.before_issues?.length)
+    h += '<div class="lbl">Measured before</div><ul class="dl">' + r.before_issues.slice(0, 6).map(x => `<li><b>${imp ? 'Slide' : 'Page'} ${x.page}</b> ${esc(x.issue)}</li>`).join('') + '</ul>';
+  h += '<div class="lbl">Changes</div>' + r.changes.map(c =>
+    `<div class="chg"><span class="tick ${ds.ticks[c.group] !== false ? 'on' : ''}" data-a="dtick" data-v="${esc(c.group)}" data-ds="${ref}"><i></i>${c.page ? `<b>${imp ? 'Slide' : 'Page'} ${c.page}</b> ` : ''}${esc(c.text)}</span></div>`).join('');
+  if (r.remaining?.length)
+    h += '<div class="lbl">Still noted by the model</div><ul class="dl">' + r.remaining.slice(0, 6).map(x => `<li><b>${imp ? 'Slide' : 'Page'} ${x.page}</b> ${esc(x.issue)}</li>`).join('') + '</ul>';
+  h += `<div class="gate ok"><b>Content checked</b>Words, numbers and pictures are the same as before. A copy from before design: ${esc(r.backup.split('/').pop())}</div>`;
+  h += `<div class="row"><button class="btn" data-a="dundo" data-ds="${ref}" ${busy ? 'disabled' : ''}>Undo all</button>` +
+    (kept < n ? `<button class="btn" data-a="dkeep" data-ds="${ref}" ${busy ? 'disabled' : ''}>Keep ticked (${kept})</button>` : '') +
+    (inStudio ? `<button class="btn main" data-a="to-export" ${busy ? 'disabled' : ''}>Continue to export →</button>` : '') + '</div>';
+  return h;
+}
+function exportBlock(ds, ref, busy, imp, inStudio) {
+  let h = `<span class="tag">05 · EXPORT</span><h2>Export.</h2><p class="sub">Copies go to Documents; a file is never replaced. The open ${imp ? 'presentation' : 'document'} stays as it is.</p>`;
+  h += `<div class="lbl">Formats</div><div class="row" style="flex-wrap:wrap">` +
+    `<span class="tick ${ds.exp.native ? 'on' : ''}" data-a="dexp" data-v="native" data-ds="${ref}"><i></i>${imp ? 'PowerPoint (.pptx)' : 'Word (.docx)'}</span>` +
+    `<span class="tick ${ds.exp.pdf ? 'on' : ''}" data-a="dexp" data-v="pdf" data-ds="${ref}"><i></i>PDF</span></div>`;
+  if (ds.exported)
+    h += `<div class="gate ${ds.exported.ok ? 'ok' : ''}"><b>${ds.exported.ok ? 'Exported' : 'Not exported'}</b>${(ds.exported.saved || []).map(esc).join('<br>')}</div>`;
+  h += `<div class="row">${inStudio ? `<button class="btn" data-a="back" data-v="4" ${busy ? 'disabled' : ''}>Back to design</button>` : ''}` +
+    `<button class="btn main" data-a="export" data-ds="${ref}" ${busy || !(ds.exp.native || ds.exp.pdf) ? 'disabled' : ''}>Export</button></div>`;
+  return h;
+}
+function designItem(d) {                   // the design card not used yet (moved to the end), or a new one
+  let it = d.items.findLast(x => x.t === 'design' && !x.ds.res);
+  if (it)
+    d.items.splice(d.items.indexOf(it), 1);
+  else
+    it = {t: 'design', ds: newDs(S.app)};
+  d.items.push(it);
+  return it;
+}
+function picsCard(it, i, busy) {
+  const imp = S.app === 'impress';
+  let h = `<div class="card studio"><span class="tag">PICTURES · FLUX</span><p class="sub">${esc(it.prompt)}</p><div class="picgrid">`;
+  const keys = it.order.length ? it.order : Array.from({length: it.n}, (_, k) => 'q' + k);
+  for (const k of keys) {
+    const p = it.pics[k] || {state: 'waiting'};
+    const ar = it.aspect.replace(':', '/');
+    h += '<div class="one">';
+    h += p.path ? `<img src="file://${encodeURI(p.path)}" data-a="open" data-v="${esc(p.path)}" style="aspect-ratio:${ar};object-fit:cover">`
+      : `<div class="img" style="aspect-ratio:${ar}">${p.state === 'making' ? `Drawing ${p.n || ''}${p.total ? ' of ' + p.total : ''}…`
+        : p.state === 'failed' ? esc(p.err || 'Failed') : 'Waiting'}</div>`;
+    if (p.path)
+      h += `<div class="row">${p.inserted ? `<span class="tag">INSERTED</span>` : ''}<span class="sp"></span>` +
+        `<button class="btn${p.inserted ? '' : ' main'}" data-a="picins" data-i="${i}" data-v="${k}" ${busy ? 'disabled' : ''}>` +
+        `${p.inserted ? 'Insert again' : imp ? 'Add to this slide' : 'Insert at the cursor'}</button></div>`;
+    if (p.err && p.path)
+      h += `<p class="sub">${esc(p.err)}</p>`;
+    h += '</div>';
+  }
+  h += '</div>';
+  if (it.made)
+    h += `<div class="row"><button class="btn" data-a="picmore" data-i="${i}" ${busy ? 'disabled' : ''}>Make another</button></div>`;
+  return h + '</div>';
+}
+function designCard(it, i, busy) {
+  return `<div class="card studio">${designBlock(it.ds, String(i), busy, false)}${it.ds.res?.ok ? exportBlock(it.ds, String(i), busy, it.ds.app === 'impress', false) : ''}</div>`;
 }
 
 /* ---------------------------------------------------------------- actions */
@@ -684,12 +879,87 @@ document.addEventListener('click', e => {
   case 'confirm-pics':
     st.step = 4;
     break;
-  case 'theme':
-    st.theme = v;
+  case 'design-card':
+    d.items.push({t: 'design', ds: newDs(S.app)});
     break;
-  case 'exp':
-    st.exp[v] = !st.exp[v];
+  case 'task':
+    d.task = v;
+    if (v === 'design')
+      designItem(d);
+    setTimeout(() => $('#input').focus(), 30);
     break;
+  case 'picn':
+    d.picN = +v;
+    break;
+  case 'picshape':
+    d.picAspect = v;
+    break;
+  case 'picins': {
+    const it = d.items[i], p = it.pics[v];
+    p.apply = request('apply', {ops: [S.app === 'impress'
+      ? {tool: 'impress_insert_image', args: {path: p.path, slide: -1, doc: d.doc || S.doc}, label: 'Adding the picture to this slide'}
+      : {tool: 'writer_insert_image', args: {path: p.path, where: 'cursor', width_cm: 14, doc: d.doc || S.doc}, label: 'Inserting the picture'}]},
+    'Inserting…');
+    break;
+  }
+  case 'picmore': {
+    const it = d.items[i];
+    it.made = false;
+    const k = 'm' + it.order.length;
+    picReq[request('pictures', {app: S.app, doc: S.doc, prompt: it.prompt, n: 1, aspect: it.aspect, key: k},
+      'Making another picture with FLUX…')] = it;
+    break;
+  }
+  case 'dstyle':
+    dsOf(b.dataset.ds).style = v;
+    break;
+  case 'dmode':
+    dsOf(b.dataset.ds).mode = v;
+    break;
+  case 'dpass':
+    dsOf(b.dataset.ds).passes = +v;
+    break;
+  case 'dtick': {
+    const ds = dsOf(b.dataset.ds);
+    ds.ticks[v] = ds.ticks[v] === false;
+    break;
+  }
+  case 'dagain':
+    dsOf(b.dataset.ds).res = null;
+    break;
+  case 'design': {
+    const ds = dsOf(b.dataset.ds);
+    ds.res = null;
+    dsReq[request('design', {app: ds.app, doc: d.doc || S.doc, style: ds.style, custom: ds.custom, dmode: ds.mode, passes: ds.passes},
+      'Designing with Qwen3-VL…')] = ds;
+    break;
+  }
+  case 'dundo': {
+    const ds = dsOf(b.dataset.ds);
+    dsReq[request('design_revert', {doc: d.doc || S.doc}, 'Undoing the design…')] = ds;
+    break;
+  }
+  case 'dkeep': {
+    const ds = dsOf(b.dataset.ds);
+    const off = ds.res.changes.filter(c => ds.ticks[c.group] === false).map(c => c.group);
+    dsReq[request('design_revert', {doc: d.doc || S.doc, groups: off}, 'Undoing the unticked changes…')] = ds;
+    break;
+  }
+  case 'to-export':
+    st.step = 5;
+    break;
+  case 'dexp': {
+    const ds = dsOf(b.dataset.ds);
+    ds.exp[v] = !ds.exp[v];
+    break;
+  }
+  case 'export': {
+    const ds = dsOf(b.dataset.ds);
+    const ext = ds.app === 'impress' ? 'pptx' : 'docx';
+    dsReq[request('export', {doc: d.doc || S.doc, title: st?.draft?.title || S.doc, export: [...(ds.exp.native ? [ext] : []), ...(ds.exp.pdf ? ['pdf'] : [])]},
+      'Exporting…')] = ds;
+    break;
+  }
   case 'stop':
     post({type: 'send', msg: {cmd: 'office', op: 'stop'}});
     break;
@@ -702,8 +972,8 @@ document.addEventListener('click', e => {
       if (p.include && st.pics[p.key]?.use && st.pics[p.key]?.path)
         pics[String(p.part)] = st.pics[p.key].path;
     const ext = st.app === 'impress' ? 'pptx' : 'docx';
-    request('assemble', {app: st.app, doc: d.doc, new_doc: !!st.newDoc, draft: st.draft, pics, theme: st.app === 'impress' ? st.theme : '',
-      export: [...(st.exp.native ? [ext] : []), ...(st.exp.pdf ? ['pdf'] : [])]}, 'Assembling…');
+    st.ds = null;                          // a new assembly starts a new design
+    request('assemble', {app: st.app, doc: d.doc, new_doc: !!st.newDoc, draft: st.draft, pics, theme: '', export: []}, 'Assembling…');
     break;
   }
   }
@@ -712,6 +982,12 @@ document.addEventListener('click', e => {
 
 document.addEventListener('input', e => {
   const el = e.target, st = D().studio;
+  if (el.dataset.e === 'dcustom') {
+    const ds = dsOf(el.dataset.ds);
+    if (ds)
+      ds.custom = el.value;
+    return;
+  }
   if (!st || !el.dataset.e)
     return;
   const i = +el.dataset.i, imp = st.app === 'impress';

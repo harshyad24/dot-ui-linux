@@ -1,6 +1,6 @@
 // dot-ui notch: ONE notch for everything. Closed it shows the clock (and music / timer ears),
-// live activities peek out of it, hovering opens it into the Nook and its tabs, and Ghost (the AI)
-// borrows it while awake. Replaces Cartouche's island and Ghost's own shape.
+// live activities peek out of it, and hovering opens it into the Nook and its tabs; Lumi (the AI) has the last tab.
+// Replaces Cartouche's island and Lumi's old shape of its own.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -65,9 +65,8 @@ export class Notch {
     constructor() {
         INSTANCE = this;
         this.conf = new Conf();
-        this.mode = 'closed';               // closed | peek | open | ghost
+        this.mode = 'closed';               // closed | peek | open
         this._holds = new Set();            // reasons to stay open (typing, drop, menu…)
-        this._ghost = null;
 
         // services
         this.media = new Media();
@@ -123,8 +122,7 @@ export class Notch {
         } catch {
             this.openBox.connect('notify::allocation', () => this._contentChanged());
         }
-        this.ghostBin = new St.Bin({x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.START, visible: false});
-        for (const c of [this.closed, this.peekBin, this.openBox, this.ghostBin])
+        for (const c of [this.closed, this.peekBin, this.openBox])
             this.body.add_child(c);
 
         Main.layoutManager.addChrome(this.actor, {trackFullscreen: true});
@@ -270,12 +268,6 @@ export class Notch {
         case 'peek': {
             [w, h] = pref(this.peekBin);
             w = Math.max(w, 220);
-            h = Math.max(h, ph);
-            break;
-        }
-        case 'ghost': {
-            [w, h] = pref(this.ghostBin);
-            w = Math.max(w, 200);
             h = Math.max(h, ph);
             break;
         }
@@ -437,8 +429,7 @@ export class Notch {
         this.closed.visible = which === 'closed';
         this.peekBin.visible = which === 'peek';
         this.openBox.visible = which === 'open';
-        this.ghostBin.visible = which === 'ghost';
-        for (const a of [this.closed, this.peekBin, this.openBox, this.ghostBin]) {
+        for (const a of [this.closed, this.peekBin, this.openBox]) {
             if (a.visible) {
                 a.opacity = 0;
                 a.ease({opacity: 255, duration: 220, delay: 60, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
@@ -465,8 +456,6 @@ export class Notch {
     }
 
     open(tab = null) {
-        if (this.mode === 'ghost')
-            return;
         this._clearTimers();
         if (tab)
             this.pages.select(tab);
@@ -523,7 +512,7 @@ export class Notch {
 
     /** a peek (live activity) wants the notch; returns false if busy */
     showPeek(actor) {
-        if (this.mode === 'open' || this.mode === 'ghost')
+        if (this.mode === 'open')
             return false;
         this.peekBin.set_child(actor);
         if (this.mode === 'peek') {
@@ -595,8 +584,6 @@ export class Notch {
 
     _press(ev) {
         const b = ev.get_button();
-        if (this.mode === 'ghost')
-            return Clutter.EVENT_PROPAGATE;
         // a button inside (Allow, Join, +1 min…) handles its own click: stopping the event here would cancel it
         for (let a = global.stage.get_event_actor(ev); a && a !== this.actor; a = a.get_parent()) {
             if (a instanceof St.Button)
@@ -683,35 +670,6 @@ export class Notch {
         }
     }
 
-    /* ------------------------------------------------------------ Ghost borrows the notch */
-    hostGhost(view) {
-        this._ghost = view;
-        if (this.mode === 'open')
-            this.close();
-        this.live.pause();
-        view.get_parent()?.remove_child(view);
-        this.ghostBin.set_child(view);
-        this._setMode('ghost');
-        this.actor.track_hover = false;
-    }
-
-    releaseGhost(view) {
-        if (this._ghost !== view)
-            return;
-        this._ghost = null;
-        this.ghostBin.set_child(null);
-        this.actor.track_hover = true;
-        this._setMode('closed');
-        this._syncClosed();
-        this.live.resume();
-    }
-
-    /** Ghost calls this every frame: keep the notch fitted to its view */
-    fitGhost() {
-        if (this.mode === 'ghost')
-            this.relayout();
-    }
-
     /* ------------------------------------------------------------ drops from apps */
     _dragBegin() {
         this._dragging = true;
@@ -724,7 +682,7 @@ export class Notch {
             return DND.DragMotionResult.CONTINUE;
         const r = this.bodyRect();
         const near = ev.y < Math.max(r.h, this.panelH) + 70 && ev.x > r.x - 260 && ev.x < r.x + r.w + 260;
-        if (near && !this._dropOpen && this.mode !== 'ghost') {
+        if (near && !this._dropOpen) {
             this._dropOpen = true;
             this.hold('drop', true);
             this.open('tray');

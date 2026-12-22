@@ -405,7 +405,7 @@ def main():
         global WINDOW
         win = Gtk.ApplicationWindow(application=app, title='Studio')
         WINDOW = win
-        win.set_icon_name('applications-graphics')
+        win.set_icon_name('org.dotui.Studio')
         win.set_default_size(1440, 900)
         win.add(build_view(str(Path(start).expanduser().resolve()) if start else ''))
         win.show_all()

@@ -22,7 +22,7 @@ BACKUPS = HOME / 'dot-ui' / 'backups'
 DEFAULTS = {
     'appearance': 'black', 'open': 'hover', 'hoverDelay': 180, 'clock': True,
     'nook': {'music': True, 'mirror': True, 'calendar': True, 'notes': True, 'timer': True, 'todo': True, 'system': False},
-    'tabs': {'tray': True, 'music': True, 'calendar': True, 'focus': True, 'prompter': True, 'clipboard': True, 'terminal': True},
+    'tabs': {'tray': True, 'music': True, 'calendar': True, 'focus': True, 'prompter': True, 'clipboard': True, 'terminal': True, 'lumi': True},
     'live': {'music': True, 'hud': True, 'battery': True, 'bluetooth': True, 'downloads': True, 'share': True,
              'timer': True, 'calendar': True, 'focus': True, 'claude': True, 'camera': True},
     'lowBattery': 20, 'lyrics': True, 'clipboard': True, 'clipboardSize': 30,

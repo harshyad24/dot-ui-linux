@@ -190,19 +190,22 @@ async function run() {
   ok(answer === 'allow', `approval answer: ${answer}`);
   await glide(960, 700, 250); await sleep(800);
 
-  // 12. Ghost borrows the notch
-  const view = new St.BoxLayout({style: 'padding: 6px 16px 10px; spacing: 10px;'});
-  view.add_child(new St.Label({text: '● Ghost would be here · listening…', style: 'color: white; font-weight: 700;'}));
-  n.hostGhost(view);
-  await sleep(700);
-  ok(n.mode === 'ghost', 'Ghost shows in the notch');
-  await snap('ghost');
-  await glide(960, 10, 250); await sleep(700);
-  ok(n.mode === 'ghost', 'hover does not open the nook over Ghost');
-  n.releaseGhost(view);
-  await sleep(600);
-  ok(n.mode === 'closed', 'Ghost gives the notch back');
-  await glide(960, 700, 250); await sleep(500);
+  // 12. Lumi lives in the last tab (after Terminal); the old takeover of the whole notch is gone
+  ok(typeof n.hostGhost === 'undefined', 'no old Lumi takeover mode left');
+  n.open('nook'); await sleep(700);
+  const tabsNow = n.pages._enabled().map(([k]) => k);
+  ok(tabsNow[tabsNow.length - 1] === 'lumi' && tabsNow[tabsNow.length - 2] === 'terminal', `Lumi is the last tab: ${tabsNow.join(' ')}`);
+  n.pages.select('lumi'); await sleep(900);
+  const lp = n.pages.page;
+  const words = [];
+  const walk = a => { if (a.text !== undefined && a.visible) words.push(a.text); a.get_children?.().forEach(walk); };
+  walk(lp.actor);
+  ok(lp.constructor.name === 'LumiPage' && words.some(w => /Asleep|Ask below|Listening/.test(w)), `Lumi tab shows Lumi: ${words.filter(Boolean).slice(0, 3).join(' | ')}`);
+  await snap('lumi-tab');
+  n.pages.select('terminal'); await sleep(500);
+  n.pages.select('lumi'); await sleep(600);
+  ok(n.pages.page.actor.get_n_children() > 0, 'Lumi view comes back after switching tabs');
+  n.close(); await sleep(600);
 
   // 13. camera mirror with a test picture
   GLib.setenv('MIRROR_SRC', 'videotestsrc pattern=ball', true);

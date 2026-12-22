@@ -1,0 +1,22 @@
+{
+  "style": "glass",
+  "accent": "default",
+  "lock": {
+    "background": "desktop",
+    "picture": "",
+    "blur": "soft",
+    "dim": "light",
+    "widgets": [
+      {
+        "id": "weather",
+        "slot": "under"
+      },
+      {
+        "id": "battery",
+        "slot": "under"
+      }
+    ],
+    "note": ""
+  },
+  "colors": null
+}

@@ -1,0 +1,18 @@
+/* DOT-UI lock screen widgets (dot-lock@local). Text colour comes from the accent (inline style). */
+.dl-layer { color: #ffffff; }
+.dl-col { spacing: 14px; }
+.dl-row { spacing: 14px; padding-top: 28px; }
+.dl-card { background-color: rgba(0, 0, 0, 0.30); border-radius: 22px; padding: 16px 20px; spacing: 4px;
+           border: 1px solid rgba(255, 255, 255, 0.10); min-width: 190px; }
+.dl-row .dl-card { min-width: 150px; padding: 12px 16px; }
+.dl-label { font-family: "NType 82 Mono", "Space Mono", monospace; font-size: 8pt; letter-spacing: 2px; opacity: 0.7; }
+.dl-big { font-size: 30pt; font-weight: 300; font-feature-settings: "tnum"; }
+.dl-row .dl-big { font-size: 22pt; }
+.dl-text { font-size: 11pt; font-weight: 600; }
+.dl-sub { font-size: 9.5pt; opacity: 0.7; }
+.dl-wrap { font-size: 12pt; font-weight: 500; max-width: 300px; }
+.dl-bar { height: 6px; border-radius: 3px; background-color: rgba(255, 255, 255, 0.18); }
+.dl-cal { spacing-rows: 2px; spacing-columns: 2px; }
+.dl-wd { font-size: 7.5pt; font-weight: 700; opacity: 0.55; width: 24px; text-align: center; }
+.dl-day { font-size: 9.5pt; width: 24px; height: 22px; border-radius: 11px; text-align: center; }
+.dl-art { width: 46px; height: 46px; border-radius: 10px; background-size: cover; background-color: rgba(255, 255, 255, 0.10); }

@@ -40,7 +40,7 @@ const NotchPage = (() => {
       group('tabs', [['tray', 'File Tray', `drop files on the notch; Share, copy, convert (${st.tray} in the tray)`], ['music', 'Music', 'lyrics, sound output, per-app volume'],
         ['calendar', 'Calendar', 'month view and the day’s events'], ['focus', 'Focus', 'pomodoro with a weekly log'],
         ['prompter', 'Teleprompter', 'scrolls a note; or follows your voice (offline, Lumi’s speech model)'],
-        ['clipboard', 'Clipboard & Pocket', 'history kept in memory only; starred clips are kept'], ['terminal', 'Terminal', 'run a quick command']]),
+        ['clipboard', 'Clipboard & Pocket', 'history kept in memory only; starred clips are kept'], ['terminal', 'Terminal', 'run a quick command'], ['lumi', 'Lumi', 'the AI helper: chat, voice and commands (F5)']]),
 
       section('LIVE ACTIVITIES', 'WHAT PEEKS OUT'),
       group('live', [['music', 'New song'], ['hud', 'Volume & brightness', 'instead of GNOME’s pop-up, on the main screen'], ['battery', 'Battery', 'plugged in, full, low'],

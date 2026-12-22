@@ -857,7 +857,7 @@ def _sheet_prefix(args):
 
 
 BUILD = re.compile(r'\b(rank\w*|summar\w+|report|compare|comparison|breakdown|pivot|dashboard|per (region|product|month|city|employee|category))\b', re.I)
-APPLY_ONLY = {'calc_scan_table'}         # staged by Lumi itself (scan), never offered to the model
+APPLY_ONLY = {'calc_scan_table', 'writer_insert_image', 'impress_insert_image'}   # staged by Lumi itself (scan, Pictures), never offered to the model
 
 
 VL_PROMPT = ('Copy the table in this picture as compact JSON on ONE line, no spaces, no code fence:\n'
@@ -1379,7 +1379,7 @@ def assemble(rid, app, doc, draft, pics, theme, export, new_doc=False):
                     cap = s['chart'].get('title') or 'Chart'
                     if s['chart'].get('illustrative') and 'illustrative' not in cap.lower():
                         cap += ' (illustrative numbers, not measured data)'
-                    run('writer_insert_image', {'path': png, 'width_cm': 15, 'caption': cap})
+                    run('writer_insert_image', {'path': png, 'width_cm': 15, 'caption': cap, 'name': f'Chart {i}'})
                 if pics.get(str(i)):
                     run('writer_insert_image', {'path': pics[str(i)], 'width_cm': 14})
         else:
@@ -1436,6 +1436,12 @@ def handle(c):
                 r = call('writer_replace_selection', {'text': c.get('text', ''), 'expect': c.get('expect', ''), 'doc': c.get('doc', '')})
                 out(rid, 'applied', ok=not r.startswith('Error'), text=r.replace('Error: ', ''))
                 out(rid, 'done', text='')
+            elif op == 'pictures':               # the panel's Pictures task: FLUX alone, straight from the user's words
+                prompt = (c.get('prompt') or '').strip()
+                n = max(1, min(3, int(c.get('n') or 1)))
+                aspect = c.get('aspect') if c.get('aspect') in ('16:9', '4:3', '1:1') else '16:9'
+                images(rid, 'pictures ' + prompt[:40], [{'key': f'{c.get("key", "q")}{k}', 'part': k + 1, 'prompt': prompt,
+                                                         'aspect': aspect} for k in range(n)])
             elif op == 'apply':
                 apply(rid, c.get('ops'))
             elif op == 'brains':
@@ -1456,6 +1462,16 @@ def handle(c):
             elif op == 'assemble':
                 assemble(rid, c.get('app'), c.get('doc', ''), c.get('draft'), c.get('pics') or {}, c.get('theme', ''), c.get('export') or [],
                          c.get('new_doc', False))
+            elif op in ('design', 'design_revert', 'export'):     # step 4 design (Qwen3-VL) and step 5 export
+                import office_design as OD
+                OD.init(D)
+                if op == 'design':
+                    OD.design(rid, c.get('app'), c.get('doc', ''), c.get('style', 'auto'), c.get('custom', ''),
+                              c.get('dmode', 'auto'), int(c.get('passes') or 2))
+                elif op == 'design_revert':
+                    OD.revert(rid, c.get('doc', ''), c.get('groups') or None)
+                else:
+                    OD.export(rid, c.get('doc', ''), c.get('title', ''), c.get('export') or [])
             else:
                 out(rid, 'error', text=f'Unknown request {op}.')
         except Exception as e:

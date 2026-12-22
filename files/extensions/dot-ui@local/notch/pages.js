@@ -4,7 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
-import {box, vbox, label, icon, iconBtn, textBtn, spacer, helper, fileUri, basename, fileIcon, humanSize, openUri, spawn, HOME} from './util.js';
+import {box, vbox, label, icon, iconBtn, textBtn, spacer, helper, fileUri, basename, fileIcon, humanSize, openUri, spawn, HOME, LUMI} from './util.js';
 import {Nook} from './nook.js';
 import {MusicPage, CalendarPage, FocusPage, PrompterPage, ClipboardPage, TerminalPage} from './tabs.js';
 
@@ -17,7 +17,33 @@ export const TABS = [
     ['prompter', 'Prompter', 'format-justify-left-symbolic', PrompterPage],
     ['clipboard', 'Clipboard', 'edit-paste-symbolic', ClipboardPage],
     ['terminal', 'Terminal', 'utilities-terminal-symbolic', TerminalPage],
+    ['lumi', 'Lumi', 'face-cool-symbolic', null],     // the last place: Lumi's own page (LumiPage below)
 ];
+
+/* ============================================================ Lumi (the AI helper lives in this tab) */
+class LumiPage {
+    constructor(n) {
+        this.n = n;
+        this.actor = vbox({style_class: 'dn-page dn-lumipage', width: 700});
+        if (LUMI.c)
+            LUMI.c.mountView(this.actor);
+        else
+            this.actor.add_child(label('Lumi is not running. Turn on dot-ui, then press F5.', 'dn-dim'));
+    }
+
+    shown() {
+        LUMI.c?.tabShown(true);
+    }
+
+    hidden() {
+        LUMI.c?.tabShown(false);
+    }
+
+    destroy() {
+        LUMI.c?.unmountView(this.actor);
+        this.actor.destroy();
+    }
+}
 const QS_SEND = GLib.build_filenamev([HOME, 'dot-ui', 'share', 'qs_send.py']);
 const APP = GLib.build_filenamev([HOME, 'dot-ui', 'app', 'dot_ui.py']);
 
@@ -268,7 +294,7 @@ export class Pages {
 
     _enabled() {
         const t = this.n.conf.c.tabs;
-        return TABS.filter(([k]) => k === 'nook' || t[k]);
+        return TABS.filter(([k]) => k === 'nook' || t[k] || (k === 'lumi' && t[k] === undefined));
     }
 
     rebuild() {
@@ -321,7 +347,7 @@ export class Pages {
             this.page = null;
         }
         const t = TABS.find(([k]) => k === this.cur);
-        const C = t[0] === 'tray' ? TrayPage : t[3];
+        const C = t[0] === 'tray' ? TrayPage : t[0] === 'lumi' ? LumiPage : t[3];
         try {
             this.page = new C(this.n);
         } catch (e) {

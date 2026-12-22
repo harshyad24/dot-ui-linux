@@ -18,7 +18,7 @@ export const DEFAULTS = {
     hoverDelay: 180,
     clock: true,                    // the clock inside the closed notch
     nook: {music: true, mirror: true, calendar: true, notes: true, timer: true, todo: true, system: false},
-    tabs: {tray: true, music: true, calendar: true, focus: true, prompter: true, clipboard: true, terminal: true},
+    tabs: {tray: true, music: true, calendar: true, focus: true, prompter: true, clipboard: true, terminal: true, lumi: true},
     live: {music: true, hud: true, battery: true, bluetooth: true, downloads: true, share: true,
         timer: true, calendar: true, focus: true, claude: true, camera: true},
     lowBattery: 20,
@@ -250,3 +250,6 @@ export function fileIcon(path, size = 40) {
     }
     return new St.Icon({gicon, icon_size: size});
 }
+
+/** Lumi (ghost.js) registers itself here, so the notch's last tab can show it without importing ghost.js */
+export const LUMI = {c: null};
