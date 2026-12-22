@@ -29,3 +29,6 @@ files/dot-ui/dev/**/film-data/
 files/dot-ui/dev/disk/
 files/dot-ui/dev/tests/cartouche-*.js
 files/dot-ui/icons/*.png
+# Studio test photos are copies of Ubuntu wallpapers: kept local
+files/dot-ui/dev/studio/photos/
+files/dot-ui/dev/**/*-out.prev/

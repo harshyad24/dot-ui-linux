@@ -74,8 +74,8 @@ const SharePage = (() => {
         h('button', {onclick: () => dotui.call('qs.send').catch(e => toast(e.message))}, 'Send files to a phone…'),
         h('button', {onclick: () => dotui.call('qs.downloads').catch(e => toast(e.message))}, 'Open Downloads')),
       h('div', {class: 'section-h'}, h('span', {class: 'label bright'}, 'HOW IT WORKS')),
-      h('p', {class: 'note'}, 'On the phone: Share › Share › pick this laptop. A window pops up here with the sender, the files and a PIN; check the same PIN shows on the phone and click Accept. Nothing is typed. Files land in ' + tilde(st.downloads) + '.'),
-      h('p', {class: 'note'}, 'If the laptop doesn’t show up on someone else’s phone, they set Share visibility to “Everyone” (for 10 minutes) on their phone. Both need the same Wi-Fi. Everything stays between the phone and this laptop.'));
+      h('p', {class: 'note'}, 'On the phone: tap Share, choose sharing with nearby devices and pick this laptop. A window pops up here with the sender, the files and a PIN; check the same PIN shows on the phone and click Accept. Nothing is typed. Files land in ' + tilde(st.downloads) + '.'),
+      h('p', {class: 'note'}, 'If the laptop doesn’t show up on someone else’s phone, they set nearby-sharing visibility to “Everyone” (for 10 minutes) on their phone. Both need the same Wi-Fi. Everything stays between the phone and this laptop.'));
   }
   return { mount(el) { root = el; root.replaceChildren(dotLoader(260, 'SHARE').el); load(); } };
 })();

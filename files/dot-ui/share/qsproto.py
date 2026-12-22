@@ -1,6 +1,6 @@
 """dot-ui Share: the wire protocol, written for dot-ui.
 
-Talks Google's Share (Nearby Share) over Wi-Fi LAN so Android phones can send to and receive
+Talks Android's built-in nearby file-sharing protocol over Wi-Fi LAN so Android phones can send to and receive
 from this laptop with nothing installed on the phone. Layout of the messages follows the public
 Chromium protocol definitions; the protocol flow was documented by the NearDrop project.
 

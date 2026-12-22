@@ -1,5 +1,6 @@
 #!/bin/bash
 # Re-collects every customization from THIS computer into ./files (run any time you change something).
+# 2026-12-19: adds Studio (photo editor, ~/dot-ui/studio; its AI models in ~/models/studio are downloaded, not copied); Share (Android file sharing) is collected with the rest of dot-ui.
 # 2026-12-17: adds Lumi for LibreOffice (~/dot-ui/office). 2026-12-16 backup: adds the notch, Ghost + Writing Tools, LibreOffice add-on, Share, Devices, Nothing-Circle icons, GPT-OSS launcher; Cartouche dropped (removed).
 # Read-only on the system: it only copies files and reads settings.
 set -euo pipefail
@@ -59,9 +60,9 @@ for j in gpu ghost notch mouse office-ai; do copy .config/dot-ui/$j.json config/
 echo "[wallpapers]"
 copy .local/share/backgrounds                     backgrounds
 
-echo "[DOT-UI suite: app, notch, Ghost, Writing Tools, LibreOffice add-on, Share, Devices, boot]"
+echo "[DOT-UI suite: app, notch, Ghost, Writing Tools, LibreOffice add-on, Share, Devices, Studio, boot]"
 mkdir -p "$N/dot-ui"
-for d in app README.md reference plymouth plymouth-mac boot dev notch ghost office libreoffice share devices icons previews backups; do
+for d in app README.md reference plymouth plymouth-mac boot dev notch ghost office libreoffice share studio devices icons previews backups; do
     copy dot-ui/$d dot-ui/$d
 done
 find "$N/dot-ui" -name '__pycache__' -prune -exec rm -rf {} +
@@ -78,6 +79,7 @@ if [ "${PUBLIC:-0}" = 1 ]; then
 fi
 find "$N/dot-ui/dev" -name '*.real' -delete
 copy .local/share/applications/org.dotui.Suite.desktop applications/org.dotui.Suite.desktop
+copy .local/share/applications/org.dotui.Studio.desktop applications/org.dotui.Studio.desktop
 copy .local/bin/dotui-notch                       bin/dotui-notch
 
 echo "[GPT-OSS launcher (llama.cpp itself and the model weights are not copied: rebuild/download)]"
@@ -140,7 +142,7 @@ print('  + VS Code:', tweaks or 'none')
 PY
 
 # replace this computer's home folder with a placeholder: the package never carries a username
-for f in config/nothing-widgets/config.json applications/org.dotui.Suite.desktop llm/gpt-oss.desktop dot-ui/devices/dot-ui-mouse.service; do
+for f in config/nothing-widgets/config.json applications/org.dotui.Suite.desktop applications/org.dotui.Studio.desktop llm/gpt-oss.desktop dot-ui/devices/dot-ui-mouse.service; do
     [ -f "$N/$f" ] && sed -i "s#$H#/home/USER#g" "$N/$f"
 done
 echo /home/USER > "$N/SOURCE_HOME"

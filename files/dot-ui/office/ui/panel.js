@@ -4,15 +4,16 @@ const $ = s => document.querySelector(s);
 const post = o => window.webkit.messageHandlers.lumi.postMessage(JSON.stringify(o));
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 
-const S = {app: 'calc', doc: '', model: 'off', docs: {}};
+const S = {app: 'calc', doc: '', model: 'off', docs: {}, mode: localStorage.getItem('lumi.mode') || 'good',
+  brain: localStorage.getItem('lumi.brain') || 'gpt-oss', brains: [['gpt-oss', 'GPT-OSS 20B']]};
 let nid = 0;
 const owner = {};                         // request id -> doc key
 const key = () => `${S.app}:${S.doc}`;
 const D = (k = key()) => (S.docs[k] ??= {app: S.app, doc: S.doc, items: [], history: [], busy: null, status: '', studio: null});
 
 const SUGG = {
-  calc: [['Create a table', 'to track my budget with totals'], ['Make a chart', 'from the data in this sheet'],
-         ['Build a tracker', 'with dropdowns and colour coding']],
+  calc: [['Analyse this data:', 'what stands out?'], ['Make a report', 'of this data with formulas and charts'],
+         ['Clean the data', 'spaces, numbers stored as text, duplicates'], ['Create a table', 'to track my budget with totals']],
   writer: [['Write a report', 'with sections and pictures'], ['Draft a letter', 'formal, one page'],
            ['Write an article', 'about a topic you name']],
   impress: [['Make a presentation', 'about a topic, with pictures'], ['Pitch deck', 'for a new product'],
@@ -35,7 +36,9 @@ window.lumiIn = m => {
     $('#chip').textContent = (APPNAME[S.app] || S.app).toUpperCase();
     $('#doc').textContent = S.doc;
     $('#input').placeholder = `Ask Lumi in ${APPNAME[S.app] || 'LibreOffice'}…`;
+    $('#pic').classList.toggle('hidden', S.app !== 'calc');
     render();
+    askBrains();
     setTimeout(() => $('#input').focus(), 60);
   } else if (m.type === 'theme') {
     document.body.className = m.dark === false ? 'light' : 'dark';
@@ -51,8 +54,18 @@ window.lumiIn = m => {
     const el = [...document.querySelectorAll(m.sel)][m.n ?? 0];
     el?.scrollIntoView({block: 'center'});
     el?.click();
+    if (el && /^(TEXTAREA|INPUT)$/.test(el.tagName))
+      el.focus();
   } else if (m.type === 'scroll') {
     $('#thread').scrollTop = m.top ?? $('#thread').scrollHeight;
+  } else if (m.type === 'choose') {         // headless tests: pick an option in a menu (e.g. the model)
+    const el = $(m.sel);
+    if (el) {
+      el.value = m.value;
+      el.dispatchEvent(new Event('change'));
+    }
+  } else if (m.type === 'picture') {        // a picture handed over by the shell (as if pasted): {name, data: data URL}
+    fetch(m.data).then(r => r.blob()).then(b => scanImage(new File([b], m.name || 'picture.png', {type: b.type})));
   }
 };
 
@@ -63,7 +76,7 @@ function request(op, extra, label) {
   const d = D();
   d.busy = id;
   d.status = label || 'Thinking…';
-  post({type: 'send', msg: {cmd: 'office', op, id, ...extra}});
+  post({type: 'send', msg: {cmd: 'office', op, id, mode: S.mode, brain: S.brain, ...extra}});
   render();
   return id;
 }
@@ -167,8 +180,10 @@ function onEvent(ev) {
     break;
   case 'applied': {
     const p = d.items.find(i => i.t === 'proposal' && i.apply === ev.id);
-    if (p)
+    if (p) {
       p.state = ev.ok ? 'inserted' : 'failed';
+      p.checks = (ev.steps || []).flatMap(x => String(x).split('\n')).filter(x => x.startsWith('Checked:')).map(x => x.slice(9));
+    }
     const rw = d.items.find(x => x.t === 'rewrite' && x.apply === ev.id);
     if (rw) {
       rw.state = ev.ok ? 'replaced' : 'open';
@@ -184,6 +199,12 @@ function onEvent(ev) {
       if (ev.ok)
         st.assembled = true;
     }
+    break;
+  case 'brains':
+    S.brains = ev.list || S.brains;
+    S.brain = ev.current || S.brain;
+    localStorage.setItem('lumi.brain', S.brain);
+    paintOpts();
     break;
   case 'error':
     d.items.push({t: 'err', text: ev.text});
@@ -214,11 +235,12 @@ function render() {
   if (!d.items.length) {
     h += `<div class="hello"><h1>HELLO</h1><p>What should we make in ${APPNAME[S.app]}?</p><div class="sugg">` +
       SUGG[S.app].map(([a, b]) => `<button data-s="${esc(a + ' ' + b)}"><b>${esc(a)}</b><span>${esc(b)}</span></button>`).join('') +
+      (S.app === 'calc' ? '<button data-a="scan"><b>Scan a table</b><span>from a photo or picture → a real sheet</span></button>' : '') +
       '</div></div>';
   }
   d.items.forEach((it, i) => {
     if (it.t === 'user')
-      h += `<div class="msg user">${esc(it.text)}</div>`;
+      h += `<div class="msg user">${it.img ? `<img class="shot" src="${it.img}" alt="">` : ''}${esc(it.text)}</div>`;
     else if (it.t === 'lumi')
       h += `<div class="msg lumi">${esc(it.text)}</div>`;
     else if (it.t === 'err')
@@ -266,7 +288,10 @@ function proposalCard(p, i) {
   const writes = ops.filter(o => o.tool === 'calc_write');
   const rules = ops.filter(o => o.tool === 'calc_color_rules').map(o => ({rr: rangeRef(o.args.range), rules: o.args.rules || []}));
   const drops = ops.filter(o => o.tool === 'calc_dropdown').map(o => rangeRef(o.args.range));
-  let h = `<div class="card"><span class="tag">PREVIEW</span><h2>${esc(p.text || 'Here is the preview.')}</h2>`;
+  let h = `<div class="card"><span class="tag">PREVIEW</span>` +
+    `<div class="sec">UNDERSTOOD</div><h2>${esc(p.text || 'Here is the preview.')}</h2>` +
+    '<div class="sec">HOW</div><ul class="how">' + ops.map(o => `<li${o.warn ? ' class="warn"' : ''}><b>${esc(o.label)}</b>` +
+      (o.how ? `<code>${esc(o.how)}</code>` : '') + '</li>').join('') + '</ul><div class="sec">RESULT</div>';
   for (const w of writes.slice(0, 2)) {
     const st = cellRef(w.args.start || 'A1') || [0, 0];
     const rows = (w.args.rows || []).map(r => Array.isArray(r) ? r : [r]);
@@ -294,14 +319,49 @@ function proposalCard(p, i) {
     if (rows.length > 9)
       h += `<div class="more">+ ${rows.length - 9} more rows</div>`;
   }
+  for (const o of ops.filter(o => o.preview))     // data tools: real numbers worked out over every row
+    h += dataPreview(o.preview);
   for (const c of ops.filter(o => o.tool === 'calc_chart'))
     h += `<div class="chart"><div class="t">${esc(c.args.title || 'Chart')}</div>${chartSvg(c.args.type || 'column', c.data)}</div>`;
-  h += '<ul class="steps">' + ops.map(o => `<li>${esc(o.label)}</li>`).join('') + '</ul>';
   if (p.state === 'open')
     h += `<div class="row"><button class="btn" data-a="close" data-i="${i}">Close</button><button class="btn main" data-a="insert" data-i="${i}">Insert</button></div>`;
   else
-    h += `<div class="gate ${p.state === 'inserted' ? 'ok' : ''}"><b>${p.state === 'inserted' ? 'Inserted into the sheet' : p.state === 'closed' ? 'Closed · nothing was changed' : p.state === 'inserting' ? 'Inserting…' : 'Insert failed'}</b>${p.state === 'inserted' ? 'Ctrl+Z in Calc undoes it.' : ''}</div>`;
+    h += `<div class="gate ${p.state === 'inserted' ? 'ok' : ''}"><b>${p.state === 'inserted' ? 'Inserted into the sheet' : p.state === 'closed' ? 'Closed · nothing was changed' : p.state === 'inserting' ? 'Inserting…' : 'Insert failed'}</b>${p.state === 'inserted' ? 'Ctrl+Z in Calc undoes it.' : ''}</div>` +
+      (p.checks && p.checks.length ? '<div class="sec">CHECKED</div><ul class="checks">' + p.checks.map(c => `<li>${esc(c)}</li>`).join('') + '</ul>' : '');
   return h + '</div>';
+}
+
+function dataPreview(pv) {
+  let h = '';
+  if (pv.summary)
+    h += `<div class="pv-sum">${esc(pv.summary)}</div>`;
+  if (pv.kpis && pv.kpis.length)
+    h += '<div class="kpis">' + pv.kpis.map(k => `<div><b>${esc(k.value)}</b><span>${esc(k.label)}</span></div>`).join('') + '</div>';
+  for (const t of pv.tables || []) {
+    const rows = t.rows || [];
+    const marks = new Set((t.marks || []).map(([r, c]) => `${r},${c}`));
+    h += `<div class="pv-t">${esc(t.title || '')}</div><div class="sheet"><table>` + rows.slice(0, 11).map((r, y) => '<tr>' + r.map((v, x) => {
+      const num = /^[-+]?[^\d\s]?[\d,]*\.?\d+%?$/.test(String(v));
+      const mk = marks.has(`${y},${x}`) ? ' mark' : '';
+      return y === 0 ? `<th class="${mk}">${esc(v)}</th>` : `<td class="${num ? 'n' : ''}${mk}">${esc(v)}</td>`;
+    }).join('') + '</tr>').join('') + '</table></div>';
+    if (rows.length > 11)
+      h += `<div class="more">+ ${rows.length - 11} more rows</div>`;
+    else if (t.more)
+      h += `<div class="more">+ ${t.more} smaller groups not listed</div>`;
+  }
+  for (const c of pv.charts || [])
+    h += `<div class="chart"><div class="t">${esc(c.title || 'Chart')}</div>${chartSvg(c.type || 'column', c.grid)}</div>`;
+  for (const n of pv.notes || [])
+    h += `<div class="note">${esc(n)}</div>`;
+  if (pv.formula_example)
+    h += `<div class="more">Every number is a formula, e.g. <code>${esc(pv.formula_example)}</code></div>`;
+  return h;
+}
+
+function tickLabel(v) {                     // 1200000 → 1.2M: axis labels stay short enough to read
+  const a = Math.abs(v), r = x => String(Math.round(x * 10) / 10);
+  return a >= 1e9 ? r(v / 1e9) + 'B' : a >= 1e6 ? r(v / 1e6) + 'M' : a >= 1e4 ? r(v / 1e3) + 'k' : r(v);
 }
 
 function chartSvg(type, grid) {
@@ -343,7 +403,7 @@ function chartSvg(type, grid) {
     const LL = 64, n = body.length, slot = (H - B - T) / n, bh = slot * .7 / cols.length;
     const x = v => LL + (W - LL - 6) * (v - min) / (max - min);
     for (let v = min; v <= max + 1e-9; v += step)
-      s += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - B}" stroke="var(--line)"/><text x="${x(v)}" y="${H - 7}" font-size="8.5" text-anchor="middle" fill="var(--soft)">${Math.round(v * 10) / 10}</text>`;
+      s += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H - B}" stroke="var(--line)"/><text x="${x(v)}" y="${H - 7}" font-size="8.5" text-anchor="middle" fill="var(--soft)">${tickLabel(v)}</text>`;
     body.forEach((r, i) => {
       const top = H - B - slot * (i + 1);
       cols.forEach((c, k) => {
@@ -356,7 +416,7 @@ function chartSvg(type, grid) {
     return s + '</svg>';
   }
   for (let v = min; v <= max + 1e-9; v += step) {
-    s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 4}" y="${y(v) + 3}" font-size="8.5" text-anchor="end" fill="var(--soft)">${Math.round(v * 10) / 10}</text>`;
+    s += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 4}" y="${y(v) + 3}" font-size="8.5" text-anchor="end" fill="var(--soft)">${tickLabel(v)}</text>`;
   }
   const n = body.length, slot = (W - L) / n;
   if (type === 'line' || type === 'area' || type === 'scatter') {
@@ -524,6 +584,9 @@ document.addEventListener('click', e => {
   }
   const d = D(), st = d.studio, a = b.dataset.a, i = +b.dataset.i, v = b.dataset.v;
   switch (a) {
+  case 'scan':
+    $('#picfile').click();
+    return;
   case 'insert': {
     const p = d.items[i];
     p.state = 'inserting';
@@ -701,6 +764,106 @@ $('#send').addEventListener('click', () => {
   ask(t);
 });
 $('#collapse').addEventListener('click', () => post({type: 'collapse'}));
+
+/* ---------------------------------------------------------------- answer mode, model, new chat */
+function paintOpts() {
+  document.querySelectorAll('#mode [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === S.mode));
+  const sel = $('#brain');
+  sel.innerHTML = S.brains.map(([k, n]) => `<option value="${esc(k)}"${k === S.brain ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  sel.classList.toggle('hidden', S.brains.length < 2);
+  $('#brainname').textContent = (S.brains.find(([k]) => k === S.brain) || [0, 'GPT-OSS'])[1].split(' · ')[0];
+}
+function askBrains() {                    // which models are on this computer, and which one is running
+  const id = `br${Date.now().toString(36)}${++nid}`;
+  owner[id] = key();
+  post({type: 'send', msg: {cmd: 'office', op: 'brains', id}});
+}
+$('#mode').addEventListener('click', e => {
+  const b = e.target.closest('[data-m]');
+  if (!b)
+    return;
+  S.mode = b.dataset.m;
+  localStorage.setItem('lumi.mode', S.mode);
+  paintOpts();
+});
+$('#brain').addEventListener('change', e => {
+  const want = e.target.value, d = D();
+  e.target.value = S.brain;                 // stays on the old one until the new one has loaded
+  if (d.busy)
+    return;
+  d.items = [];                             // a new model starts a new chat
+  d.history = [];
+  request('brain', {brain: want}, 'Switching model…');
+});
+$('#fresh').addEventListener('click', () => {
+  const k = key(), d = D();
+  if (d.busy)
+    post({type: 'send', msg: {cmd: 'office', op: 'stop'}});
+  S.docs[k] = {app: S.app, doc: S.doc, items: [], history: [], busy: null, status: '', studio: null};
+  render();
+  $('#input').focus();
+});
+paintOpts();
+
+/* ---------------------------------------------------------------- scan a table from a picture (Calc) */
+function scanImage(file) {
+  const d = D();
+  if (!file || !/^image\//.test(file.type) || d.busy || S.app !== 'calc')
+    return;
+  if (file.size > 25e6) {
+    d.items.push({t: 'err', text: 'That picture is too big (over 25 MB).'});
+    return render();
+  }
+  const rd = new FileReader();
+  rd.onload = () => {
+    const img = new Image();
+    img.onload = () => {                     // a small copy for the chat bubble
+      const k = Math.min(1, 520 / img.width), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      d.items.push({t: 'user', text: 'Turn this table into a sheet.', img: c.toDataURL('image/jpeg', .8)});
+      const id = `of${Date.now().toString(36)}${++nid}`;
+      owner[id] = key();
+      d.busy = id;
+      d.status = 'Reading the picture…';
+      post({type: 'scan-image', id, doc: S.doc, name: file.name || 'pasted.png', data: rd.result});
+      render();
+    };
+    img.src = rd.result;
+  };
+  rd.readAsDataURL(file);
+}
+$('#pic').addEventListener('click', () => $('#picfile').click());
+$('#picfile').addEventListener('change', e => {
+  scanImage(e.target.files[0]);
+  e.target.value = '';
+});
+document.addEventListener('paste', e => {
+  const f = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'))?.getAsFile();
+  if (f) {
+    e.preventDefault();
+    scanImage(f);
+  }
+});
+document.addEventListener('dragover', e => {
+  if (S.app === 'calc' && [...(e.dataTransfer?.items || [])].some(i => i.type.startsWith('image/'))) {
+    e.preventDefault();
+    document.body.classList.add('dropping');
+  }
+});
+document.addEventListener('dragleave', e => {
+  if (!e.relatedTarget)
+    document.body.classList.remove('dropping');
+});
+document.addEventListener('drop', e => {
+  document.body.classList.remove('dropping');
+  const f = [...(e.dataTransfer?.files || [])].find(x => x.type.startsWith('image/'));
+  if (f) {
+    e.preventDefault();
+    scanImage(f);
+  }
+});
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape')
     post({type: 'collapse'});

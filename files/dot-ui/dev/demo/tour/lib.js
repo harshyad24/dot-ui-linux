@@ -11,7 +11,7 @@ const units = [];
 const KEEP = ['WAYLAND_DISPLAY', 'DISPLAY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME',
   'XDG_STATE_HOME', 'XDG_DATA_DIRS', 'GSETTINGS_BACKEND', 'HOME', 'PATH', 'USER', 'GDK_DEBUG', 'GTK_USE_PORTAL', 'XDG_SESSION_TYPE', 'XDG_CURRENT_DESKTOP'];
 function spawnApp(argv, env = {}) {
-  const gui = !/^(pipewire|wireplumber|python3)$/.test(argv[0]) || /dot_ui\.py$/.test(argv[1] ?? '');
+  const gui = !/^(pipewire|wireplumber|python3)$/.test(argv[0]) || /(dot_ui|studio)\.py$/.test(argv[1] ?? '');
   const l = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.NONE});
   const ctx = global.create_app_launch_context(0, -1);
   const all = {};

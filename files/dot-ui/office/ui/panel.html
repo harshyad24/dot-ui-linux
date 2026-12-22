@@ -18,13 +18,26 @@
   <main id="thread"></main>
   <footer id="ask">
     <div id="seltools" class="seltools hidden"></div>
+    <div class="opts">
+      <div class="seg" id="mode" title="How long Lumi thinks before it answers">
+        <button data-m="quick" title="Fast answers (thinks briefly)">QUICK</button><button data-m="good" title="Balanced (thinks more)">GOOD</button><button data-m="accurate" title="Slowest, most careful (thinks longest)">ACCURATE</button>
+      </div>
+      <select id="brain" title="Which model answers"></select>
+      <button id="fresh" class="fresh" title="Start a new chat: forget this conversation (the document stays as it is)">
+        <svg viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v2.8h-2.8" /></svg>NEW
+      </button>
+    </div>
     <div class="box">
+      <button id="pic" class="pic hidden" title="Scan a table from a picture (or paste / drop one here)">
+        <svg viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2" /><path d="M2.5 11.5 6 8l2.5 2.5L10.5 9l3 3" /><circle cx="10.6" cy="6" r="1.1" /></svg>
+      </button>
+      <input id="picfile" type="file" accept="image/*" hidden>
       <textarea id="input" rows="1" placeholder="Ask Lumi…"></textarea>
       <button id="send" class="send" title="Send (Enter)">
         <svg viewBox="0 0 16 16"><path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" /></svg>
       </button>
     </div>
-    <div class="fine">GPT-OSS on this computer · nothing is changed until you press Insert</div>
+    <div class="fine"><span id="brainname">GPT-OSS</span> on this computer · nothing is changed until you press Insert</div>
   </footer>
 </div>
 <script src="panel.js"></script>

@@ -319,7 +319,7 @@ class ShareToggle extends QuickMenuToggle {
             text = `Receiving from ${this._progress.from}…`;
         } else if (this._name) {
             sub = 'Visible';
-            text = `Android phones on this Wi-Fi see “${this._name}” in their Share list.`;
+            text = `Android phones on this Wi-Fi see “${this._name}” in their nearby-sharing list.`;
         } else {
             sub = 'Starting…';
             text = 'Getting ready…';

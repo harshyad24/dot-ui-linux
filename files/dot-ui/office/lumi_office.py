@@ -125,8 +125,27 @@ class Panel:
         elif t == 'collapse':
             self.hide()
             say({'type': 'collapse'})
+        elif t == 'scan-image':
+            self._scan(msg)
         else:
             say(msg)
+
+    def _scan(self, msg):
+        """A picture from the panel (button, paste or drop): saved where only this user can read it, then Lumi reads it."""
+        import base64
+        import re
+        rid = str(msg.get('id', ''))
+        m = re.match(r'data:image/(png|jpe?g|webp|bmp|gif|tiff?);base64,(.*)', str(msg.get('data', '')), re.S)
+        if not m or not re.fullmatch(r'[A-Za-z0-9]+', rid):
+            self.js({'type': 'lumi', 'ev': {'id': rid, 'kind': 'done', 'text': 'That file is not a picture Lumi can read.'}})
+            return
+        folder = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp')) / 'lumi-scans'
+        folder.mkdir(mode=0o700, exist_ok=True)
+        path = folder / f'{rid}.{m.group(1).replace("jpeg", "jpg")}'
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(base64.b64decode(m.group(2)))
+        say({'type': 'send', 'msg': {'cmd': 'office', 'op': 'scan', 'id': rid, 'path': str(path), 'doc': msg.get('doc', '')}})
 
     def _stdin(self):
         for line in sys.stdin:

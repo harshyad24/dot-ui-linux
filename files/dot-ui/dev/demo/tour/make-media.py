@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Turn the tour clips into README media.
    make-media.py OUTDIR  ->  OUTDIR/<chapter>.gif (one per chapter) and OUTDIR/dot-ui-tour.mp4 (everything, in order)
+   CLIP_DIRS=d-cafe-out MP4_NAME=lumi-cafe.mp4 make-media.py OUTDIR  ->  just the café film
 Clips are read from tour/*-out/clip-NNN-<chapter>.mp4; chapters are ordered by their number (99-outro last)."""
 import glob, os, re, sys
 import gi
@@ -33,7 +34,7 @@ def frames(path, fps, w, h):
 
 
 clips = {}
-for f in sorted(glob.glob(os.path.join(HERE, '*-out', 'clip-*.mp4'))):
+for f in sorted(glob.glob(os.path.join(HERE, os.environ.get('CLIP_DIRS', '*-out'), 'clip-*.mp4'))):     # CLIP_DIRS=d-cafe-out: one film
     ch = re.match(r'clip-\d+-(.+)\.mp4', os.path.basename(f)).group(1)
     clips.setdefault(ch, []).append(f)
 order = sorted(clips, key=lambda c: int(c.split('-')[0]))
@@ -68,7 +69,7 @@ for ch in order:
 
 # the whole tour as one MP4
 if not only or os.environ.get('MP4_ONLY'):
-    mp4 = os.path.join(OUT, 'dot-ui-tour.mp4')
+    mp4 = os.path.join(OUT, os.environ.get('MP4_NAME', 'dot-ui-tour.mp4'))
     p = Gst.parse_launch(f'appsrc name=a format=time is-live=false caps=video/x-raw,format=RGB,width={MP4_W},height={MP4_H},framerate={MP4_FPS}/1 ! '
                          f'videoconvert ! video/x-raw,format=I420 ! x264enc speed-preset=slow pass=qual quantizer=30 key-int-max=150 ! '
                          f'video/x-h264,profile=high ! mp4mux faststart=true ! filesink location="{mp4}"')

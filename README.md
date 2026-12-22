@@ -8,7 +8,8 @@ desktop widgets (incl. Screen Time and weather forecast), Glyph Matrix, display 
 the DOT-UI Quick Settings tiles (Storage, Wellbeing, GPU), paged Quick Settings,
 the **dot-ui notch** (one island for music, timers, calendar, camera and files), **Lumi**, an AI assistant
 that runs entirely on your own computer (GPT-OSS 20B, optional), **Writing Tools** in any app,
-**Lumi for LibreOffice** (chat, charts, documents and slides with AI pictures), **Share** with Android phones,
+**Lumi for LibreOffice** (chat, charts, documents and slides with AI pictures), **Studio**, a photo editor with
+offline AI tools, **Share** with Android phones,
 a mouse button remapper, an optional macOS-style boot splash, and the GNOME settings that tie them together.
 
 The AI parts are optional and need an NVIDIA graphics card with 6 GB or more; everything else works without them.
@@ -117,6 +118,14 @@ cover: Suzanne Valadon, *Portrait of Erik Satie*. Both are public domain, from W
 ---
 
 ## What's new
+
+### v3.1 · 19 Dec 2026
+**Studio**: a new dot-ui photo editor (app menu › *Studio*, or open a photo with it from Files)
+* Manual editing: light, colour, colour mixer, curves, detail, effects and 8 looks; crop, straighten, rotate, flip;
+  before/after. Edits never touch the original: they are kept per photo, and export saves a new `-edit` copy.
+* AI tools that run offline on the CPU: Auto enhance (it only moves the sliders), select the subject, the sky or a
+  clicked object and adjust just that, smart eraser, background blur / colour / photo / transparent, upscale 2× or 4×.
+* The models download with `~/dot-ui/studio/get-models.sh` (about 250 MB, see the Setup guide).
 
 ### v3 · 17 Dec 2026
 **dot-ui notch** (replaces the Cartouche Dynamic Island, which is removed, credit and licence included)
@@ -388,12 +397,19 @@ Put these four files in `~/models/flux/`:
 * A picture takes about 70 s on an RTX 2060. GPT-OSS pauses while it draws (6 GB can't hold both).
 * Pictures are saved in `~/Pictures/Lumi/<project>/` and never replace a file.
 
-**5. LibreOffice**
+**5. Studio's AI tools (optional; run on the CPU, no graphics card needed)**
+```bash
+~/dot-ui/studio/get-models.sh
+```
+Downloads the subject, select, eraser and upscale models (about 250 MB) into `~/models`. They use Lumi's Python
+venv from step 3. The manual editing in Studio works without them.
+
+**6. LibreOffice**
 * The **Lumi** menu + Writing Tools toolbar: DOT-UI › Lumi › LibreOffice › Install
   (or `cd ~/dot-ui/libreoffice && ./build.sh && unopkg add --force ghost-tools.oxt`). Restart LibreOffice.
 * The sparkle chat button needs nothing extra: open a Writer, Calc or Impress document.
 
-**6. Use it**
+**7. Use it**
 * **F5** wakes Lumi, F5 again sends it to sleep.
 * Select text → pen button → Writing Tools. In LibreOffice → sparkle button → chat.
 
@@ -456,6 +472,7 @@ sudo ~/dot-ui/plymouth-mac/install.sh
 | Lumi for LibreOffice chat panel | `~/dot-ui/office/` |
 | LibreOffice add-on (Lumi menu) | `~/dot-ui/libreoffice/` |
 | Share, mouse remapper, circle-icon maker | `~/dot-ui/share/`, `~/dot-ui/devices/`, `~/dot-ui/icons/` |
+| Studio photo editor (its AI models: `~/models/studio`, `~/models/rembg`) | `~/dot-ui/studio/`, menu entry *Studio* |
 | GPT-OSS launcher (chat in the browser, port 8080) | `~/llama.cpp/start-gpt-oss.sh`, menu entry *GPT-OSS Chat* |
 | Boot extras (need `sudo`, see step 6 above) | `~/dot-ui/boot/` (fast boot), `~/dot-ui/plymouth-mac/` (macOS-style splash) |
 | Wellbeing history (only with `--with-data`) | `~/.local/share/dot-ui/wellbeing.db` |
@@ -613,8 +630,9 @@ Full licence texts are in [`LICENSES/`](LICENSES).
 | stable-diffusion.cpp (not included) | [leejet/stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) | MIT |
 | FLUX.1 Kontext [dev] (not included) | [Black Forest Labs](https://huggingface.co/black-forest-labs/FLUX.1-Kontext-dev) | FLUX.1 [dev] Non-Commercial License |
 | Voice: onnx-asr, Silero VAD, Parakeet TDT (not included, downloaded) | [istupakov/onnx-asr](https://github.com/istupakov/onnx-asr), [snakers4/silero-vad](https://github.com/snakers4/silero-vad), [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | MIT, MIT, CC-BY-4.0 |
+| Studio models: IS-Net (rembg), MobileSAM, LaMa, Real-ESRGAN (not included, downloaded) | [danielgatis/rembg](https://github.com/danielgatis/rembg), [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | Apache-2.0, Apache-2.0, Apache-2.0, BSD-3-Clause |
 | Lyrics | [lrclib.net](https://lrclib.net) | free API |
-| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), mouse remapper, boot splash & chime, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | |
+| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio, mouse remapper, boot splash & chime, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | |
 
 **Glyph Museum glyphs.** The 8 imported glyphs in `files/config/nothing-widgets/glyphs/` are community
 designs from [Glyph Museum](https://glyphmuseum.com); each file links to its post. Thanks to their authors:

@@ -31,6 +31,52 @@ ARGS = ['-hf', 'ggml-org/gpt-oss-20b-GGUF', '--offline',
         '-ctk', 'q8_0', '-ctv', 'q8_0', '-np', '1', '--no-webui', '-t', os.environ.get('GHOST_THREADS', '5'),
         '--chat-template-kwargs', '{"reasoning_effort": "low"}',
         '--host', '127.0.0.1', '--port', str(PORT)]
+# Models Lumi can switch between (one at a time: each needs the whole GPU; kept to what fits 6 GB VRAM / 14 GB RAM). GPT-OSS is the default; the
+# Qwen3-VL ones also see pictures the user hands Lumi (never the screen). Only models whose files exist are offered.
+VL_DIR = os.path.expanduser('~/models/vl')
+_COMMON = ['-fa', 'on', '--jinja', '-ctk', 'q8_0', '-ctv', 'q8_0', '-np', '1', '--no-webui',
+           '-t', os.environ.get('GHOST_THREADS', '5'), '--host', '127.0.0.1', '--port', str(PORT)]
+MODELS = {
+    'gpt-oss': ('GPT-OSS 20B', ARGS, None),
+    'qwen3vl-8b': ('Qwen3-VL 8B · sees pictures',
+                   ['-m', os.path.join(VL_DIR, 'Qwen3-VL-8B-Instruct-Q6_K.gguf'), '--mmproj', os.path.join(VL_DIR, 'mmproj-8B-F16.gguf'),
+                    '-c', '8192'] + _COMMON, 'Qwen3-VL-8B-Instruct-Q6_K.gguf'),
+}
+CURRENT = 'gpt-oss'
+
+def _ready(k):
+    f = MODELS[k][2]
+    if not f:
+        return True
+    mm = MODELS[k][1][MODELS[k][1].index('--mmproj') + 1]
+    # the picture file (mmproj) is fetched after the model, and a file still downloading keeps changing
+    try:
+        return time.time() - os.path.getmtime(mm) > 90
+    except OSError:
+        return False
+
+def brains():
+    return [[k, v[0]] for k, v in MODELS.items() if _ready(k)]
+
+def sees_pictures():
+    return CURRENT != 'gpt-oss'
+
+def switch_brain(k):
+    """Stop the running model and start another. Returns None, or why it could not."""
+    global ARGS, CURRENT
+    if k not in MODELS or not _ready(k):
+        return 'That model is not on this computer yet.'
+    if k == CURRENT and healthy():
+        return None
+    old = CURRENT
+    stop_llama()
+    ARGS, CURRENT = MODELS[k][1], k
+    if start_llama():
+        return None
+    ARGS, CURRENT = MODELS[old][1], old              # back to the one that worked
+    start_llama()
+    return f'{MODELS[k][0]} did not start (see ghost-llama.log); back on {MODELS[old][0]}.'
+
 # The brain: GPT-OSS 20B, text only, with the fixed desktop tools below. (The screen-reading agent was removed.)
 BRAIN = 'chat'
 def _hub(repo, pattern):

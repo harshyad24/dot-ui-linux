@@ -800,6 +800,7 @@ export class ClipboardPage {
 }
 
 /* ============================================================ Terminal (quick commands) */
+const IDLE_WIPE_S = Number(GLib.getenv('DOTUI_TERM_IDLE_S')) || 300;
 export class TerminalPage {
     constructor(n) {
         this.n = n;
@@ -809,15 +810,34 @@ export class TerminalPage {
         this.out = new St.Label({style_class: 'dn-term-out', text: ''});
         this.out.clutter_text.line_wrap = true;
         this.out.clutter_text.line_wrap_mode = 2;
+        // no "…" ellipsis: with it the label's minimum height is one line and the scroll view sizes the content
+        // to that, so it never scrolls and long output stayed stuck on the first commands
+        this.out.clutter_text.ellipsize = 0;     // Pango.EllipsizeMode.NONE
         this.scroll = scrollOf(this.out);
+        this.scroll.add_style_class_name('dn-term-scroll');
+        this.scroll.overlay_scrollbars = false;   // a real slider once the output is taller than the box
         this.scroll.height = 70;     // grows with the output (see _fit)
         this.scroll.visible = false; // nothing to show before the first command
+        // follow the newest line: the box grows after the text is set, so scroll when the size really changes;
+        // scrolling up to read stops following, scrolling back to the bottom (or a new command) resumes it
+        this._follow = true;
+        const adj = this.scroll.vadjustment;
+        const bottom = () => {
+            if (this._follow)
+                adj.value = adj.upper - adj.page_size;
+        };
+        adj.connect('notify::upper', bottom);
+        adj.connect('notify::page-size', bottom);
+        adj.connect('notify::value', () => {
+            this._follow = adj.value >= adj.upper - adj.page_size - 4;
+        });
         this.entry = new St.Entry({style_class: 'dn-term-entry', hint_text: '$  type a command, Enter to run (runs in your home folder)', can_focus: true, x_expand: true});
         this.entry.connect('button-press-event', () => {
             n.grabKeys(this.entry);
             return Clutter.EVENT_PROPAGATE;
         });
         this.entry.clutter_text.connect('activate', () => this.run(this.entry.text));
+        this.entry.clutter_text.connect('text-changed', () => this._idle());
         this.entry.clutter_text.connect('key-press-event', (_a, ev) => {
             const k = ev.get_key_symbol();
             if (k === Clutter.KEY_Up || k === Clutter.KEY_Down) {
@@ -853,18 +873,53 @@ export class TerminalPage {
     _append(t) {
         this.buf = (this.buf + t).slice(-20000);
         this.out.text = this.buf;
+        this._idle();
         GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._fit();
             const a = this.scroll.vadjustment;
-            a.value = a.upper - a.page_size;
+            if (this._follow)
+                a.value = a.upper - a.page_size;
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    /** a quick terminal: after 5 idle minutes everything in it is wiped (output, history, the half-typed line) */
+    _idle() {
+        if (this._wipeId)
+            GLib.source_remove(this._wipeId);
+        this._wipeId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, IDLE_WIPE_S, () => {
+            this._wipeId = 0;
+            if (this.proc) {          // still running: wait for it
+                this._idle();
+                return GLib.SOURCE_REMOVE;
+            }
+            this.clear(true);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    clear(all = false) {
+        this.buf = '';
+        this.out.text = '';
+        this._follow = true;
+        if (all) {
+            this.hist = [];
+            this.hi = -1;
+            this.entry.text = '';
+        }
+        this._fit();
     }
 
     run(cmd) {
         cmd = cmd.trim();
         if (!cmd || this.proc)
             return;
+        if (cmd === 'clear' || cmd === 'cls') {
+            this.entry.text = '';
+            this.clear();
+            return;
+        }
+        this._follow = true;
         this.hist.unshift(cmd);
         this.hi = -1;
         this.entry.text = '';
@@ -913,6 +968,9 @@ export class TerminalPage {
 
     destroy() {
         this.kill();
+        if (this._wipeId)
+            GLib.source_remove(this._wipeId);
+        this._wipeId = 0;
         this.actor.destroy();
     }
 }

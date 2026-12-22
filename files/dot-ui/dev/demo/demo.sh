@@ -49,7 +49,7 @@ for l in sys.stdin.read().splitlines():
     out.append(l)
 print('\n'.join(out))" > $T/config/glib-2.0/settings/keyfile
 printf "\n[org/gnome/shell]\nenabled-extensions=[%s]\ndisable-user-extensions=false\nwelcome-dialog-last-shown-version='99'\n[org/gnome/desktop/interface]\nenable-hot-corners=false\n" "${list%,}" >> $T/config/glib-2.0/settings/keyfile
-env -i ${DOTUI_CAM_DIR:+DOTUI_CAM_DIR=$DOTUI_CAM_DIR} GDK_DEBUG=no-portals GTK_USE_PORTAL=0 HOME=$HOME PATH=$PATH USER=$USER XDG_CONFIG_HOME=$T/config XDG_DATA_HOME=$T/data XDG_RUNTIME_DIR=$T/run XDG_CACHE_HOME=$T/cache XDG_STATE_HOME=$T/state \
+env -i ${DOTUI_CAM_DIR:+DOTUI_CAM_DIR=$DOTUI_CAM_DIR} ${DOTUI_TERM_IDLE_S:+DOTUI_TERM_IDLE_S=$DOTUI_TERM_IDLE_S} GDK_DEBUG=no-portals GTK_USE_PORTAL=0 HOME=$HOME PATH=$PATH USER=$USER XDG_CONFIG_HOME=$T/config XDG_DATA_HOME=$T/data XDG_RUNTIME_DIR=$T/run XDG_CACHE_HOME=$T/cache XDG_STATE_HOME=$T/state \
   XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/gnome:/usr/local/share:/usr/share:/var/lib/snapd/desktop:/var/lib/flatpak/exports/share:$HOME/.local/share/flatpak/exports/share GSETTINGS_BACKEND=keyfile \
   timeout $TMO dbus-run-session -- gnome-shell --headless --wayland --no-x11 --virtual-monitor 1920x1080 > "$OUT/shell.log" 2>&1 &
 pid=$!

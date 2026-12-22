@@ -31,7 +31,8 @@
     "performance": "vertical",
     "battery": "detailed",
     "clock-large": "horizontal",
-    "todo": "horizontal"
+    "todo": "horizontal",
+    "photo": "horizontal"
   },
   "glyph": "",
   "glyphSize": "small",
@@ -42,13 +43,9 @@
       960,
       50
     ],
-    "media": [
-      200,
-      270
-    ],
     "photo": [
-      30,
-      80
+      40,
+      90
     ],
     "date": [
       220,
@@ -69,6 +66,10 @@
     "wellbeing": [
       30,
       270
+    ],
+    "media": [
+      200,
+      260
     ],
     "todo": [
       20,

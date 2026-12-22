@@ -76,7 +76,8 @@ MAP=(
   "dot-ui/ghost                      dot-ui/ghost"
   "dot-ui/office                     dot-ui/office"
   "dot-ui/libreoffice                dot-ui/libreoffice"
-  "dot-ui/share                 dot-ui/share"
+  "dot-ui/share                     dot-ui/share"
+  "dot-ui/studio                    dot-ui/studio"
   "dot-ui/devices                    dot-ui/devices"
   "dot-ui/icons                      dot-ui/icons"
   "bin/dotui-notch                   .local/bin/dotui-notch"
@@ -84,9 +85,10 @@ MAP=(
   "llm/gpt-oss.desktop               .local/share/applications/gpt-oss.desktop"
   "dot-ui/devices/dot-ui-mouse.service  .config/systemd/user/dot-ui-mouse.service"
   "applications/org.dotui.Suite.desktop .local/share/applications/org.dotui.Suite.desktop"
+  "applications/org.dotui.Studio.desktop .local/share/applications/org.dotui.Studio.desktop"
 )
 # files that contain the old home folder path
-REWRITE=(".config/nothing-widgets/config.json" ".local/share/applications/org.dotui.Suite.desktop" ".local/share/applications/gpt-oss.desktop" ".config/systemd/user/dot-ui-mouse.service")
+REWRITE=(".config/nothing-widgets/config.json" ".local/share/applications/org.dotui.Suite.desktop" ".local/share/applications/org.dotui.Studio.desktop" ".local/share/applications/gpt-oss.desktop" ".config/systemd/user/dot-ui-mouse.service")
 # dconf files and where they load
 DCONF=(
   "desktop-interface.ini  /org/gnome/desktop/interface/"

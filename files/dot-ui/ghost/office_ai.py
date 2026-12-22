@@ -12,7 +12,7 @@ The panel sends {"cmd": "office", "op": ..., "id": ...}; every answer is {"ev": 
             Pictures go to ~/Pictures/Lumi/<project>/ and never replace a file.
   assemble  Step 4: build the document/slides in the open LibreOffice file, theme, optional export (kind "assembled").
 """
-import json, os, re, subprocess, sys, threading, time, urllib.request
+import json, os, re, subprocess, sys, threading, time, urllib.error, urllib.request
 
 D = None                        # ghost_daemon, set by init()
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,13 +22,16 @@ PICS = os.path.join(os.environ.get('GHOST_FILES_HOME') or os.path.expanduser('~'
 _flux = {'p': None}
 _cancel = threading.Event()
 
-READ_TOOLS = {'calc_read', 'calc_values', 'writer_read', 'impress_read', 'office_list'}
+READ_TOOLS = {'calc_read', 'calc_values', 'calc_profile', 'calc_stats', 'calc_help', 'writer_read', 'impress_read', 'office_list'}
+CHECK = {'calc_format', 'calc_color_rules', 'calc_write', 'calc_chart'}     # checked when staged (colours, fonts, formulas)
+DRY_RUN = {'calc_report', 'calc_clean', 'calc_add_column', 'calc_sort', 'calc_filter_copy', 'calc_highlight_rows'}   # previewed with real numbers
 STAGE_TOOLS = {
-    'calc': ['calc_write', 'calc_chart', 'calc_format', 'calc_color_rules', 'calc_dropdown', 'calc_add_sheet'],
+    'calc': ['calc_report', 'calc_clean', 'calc_add_column', 'calc_sort', 'calc_filter_copy', 'calc_highlight_rows',
+             'calc_write', 'calc_chart', 'calc_format', 'calc_color_rules', 'calc_dropdown', 'calc_add_sheet'],
     'writer': ['writer_add', 'writer_set_paragraph', 'writer_replace', 'writer_style'],
     'impress': ['impress_add_slide'],
 }
-READ_FOR = {'calc': ['calc_read'], 'writer': ['writer_read'], 'impress': ['impress_read']}
+READ_FOR = {'calc': ['calc_profile', 'calc_stats', 'calc_read', 'calc_help'], 'writer': ['writer_read'], 'impress': ['impress_read']}
 
 
 def init(daemon):
@@ -61,13 +64,34 @@ def schema(name):
     return None
 
 
+# answer mode chosen in the panel: how long the model may think before it answers
+MODES = {'quick': ('low', 1.0), 'good': ('medium', 1.6), 'accurate': ('high', 5.0)}
+MODE = 'good'
+
+
 def llm(messages, tools=None, max_tokens=1500, temperature=0.4):
-    body = {'messages': messages, 'temperature': temperature, 'max_tokens': max_tokens}
+    effort, room = MODES.get(MODE, MODES['good'])
+    body = {'messages': messages, 'temperature': temperature, 'max_tokens': int(max_tokens * room),
+            'chat_template_kwargs': {'reasoning_effort': effort}}
     if tools:
         body['tools'] = tools
     req = urllib.request.Request(D.URL + '/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req, timeout=400) as r:
-        return json.loads(r.read())['choices'][0]['message']
+    for attempt in (1, 2):                   # a server hiccup (500/503 while it settles) gets one more try
+        try:
+            with urllib.request.urlopen(req, timeout=400 if MODE != 'accurate' else 900) as r:
+                m = json.loads(r.read())['choices'][0]['message']
+            break
+        except urllib.error.HTTPError as e:
+            if attempt == 2 or e.code not in (500, 502, 503):
+                raise
+            time.sleep(3)
+    # long thinking can use up all the room before the answer: then answer again with medium thinking
+    if effort == 'high' and not (m.get('content') or '').strip() and not m.get('tool_calls'):
+        body.update(max_tokens=int(max_tokens * MODES['good'][1]), chat_template_kwargs={'reasoning_effort': 'medium'})
+        req = urllib.request.Request(D.URL + '/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
+        with urllib.request.urlopen(req, timeout=400) as r:
+            m = json.loads(r.read())['choices'][0]['message']
+    return m
 
 
 def _json(text, kind):
@@ -107,10 +131,30 @@ def label(tool, a):
         if tool == 'calc_chart':
             return f'{(a.get("type") or "column").title()} chart' + (f' “{a["title"]}”' if a.get('title') else '') + f' from {a.get("range", "").upper()}'
         if tool == 'calc_format':
-            bits = [k for k in ('background', 'color', 'number_format') if a.get(k)] + (['bold'] if a.get('bold') else []) + (['fit columns'] if a.get('fit') else [])
-            return f'Format {a.get("range", "").upper()}: ' + ', '.join(f'{k} {a[k]}' if k in a and isinstance(a[k], str) else k for k in bits)
+            bits = [k for k in ('font', 'size', 'background', 'color', 'align', 'border', 'number_format') if a.get(k)] + \
+                   [k for k in ('bold', 'italic', 'wrap') if a.get(k)] + (['fit columns'] if a.get('fit') else [])
+            return f'Format {a.get("range", "").upper()}: ' + ', '.join(f'{k} {a[k]}' if k in a and isinstance(a[k], (str, int, float)) and not isinstance(a[k], bool) else k for k in bits)
         if tool == 'calc_color_rules':
-            return f'Colour coding on {a.get("range", "").upper()}: ' + ', '.join(f'{r.get("value")} → {r.get("color")}' for r in a.get('rules') or [])
+            sym = {'equal': '', 'not_equal': '≠ ', 'greater': '> ', 'less': '< ', 'greater_equal': '≥ ', 'less_equal': '≤ '}
+            return f'Colour coding on {a.get("range", "").upper()}: ' + ', '.join(
+                f'{sym.get(r.get("op") or "equal", "")}{r.get("value")} → {r.get("color")}' for r in a.get('rules') or [])
+        if tool == 'calc_report':
+            tb = a.get('tables') or []
+            return (f'New sheet “{a.get("name") or "Report"}”: ' + ', '.join(
+                [f'{len(a.get("kpis") or [])} headline numbers'] * bool(a.get('kpis')) +
+                [f'table by {x.get("group_by")}' + (f' + {x.get("chart") or "column"} chart' if (x.get('chart') or 'column') != 'none' else '')
+                 for x in tb if isinstance(x, dict)]) + ' (live formulas)')
+        if tool == 'calc_clean':
+            return 'Clean into a new sheet: ' + ', '.join(a.get('actions') or [])
+        if tool == 'calc_add_column':
+            return f'New column “{a.get("header")}” = {a.get("formula")} (every row)'
+        if tool == 'calc_sort':
+            return f'Sort by {a.get("by")} ({"high → low" if str(a.get("order", "")).startswith("desc") else "low → high"})' + (
+                f', then {a["then_by"]}' if a.get('then_by') else '')
+        if tool == 'calc_highlight_rows':
+            return f'Highlight rows in {a.get("color") or "yellow"} where ' + _conds_text(a.get('where'))
+        if tool == 'calc_filter_copy':
+            return f'Copy matching rows to a new sheet “{a.get("name") or "Filtered"}”'
         if tool == 'calc_dropdown':
             return f'Dropdown on {a.get("range", "").upper()}: ' + ' / '.join(map(str, a.get('options') or []))
         if tool == 'calc_add_sheet':
@@ -128,6 +172,55 @@ def label(tool, a):
     except Exception:
         pass
     return tool
+
+
+def _conds_text(where):
+    sym = {'equal': '=', 'not_equal': '≠', 'greater': '>', 'less': '<', 'greater_equal': '≥', 'less_equal': '≤', 'contains': 'contains'}
+    out = []
+    for w in where or []:
+        if isinstance(w, dict):
+            out.append(f'{w.get("column")} {sym.get(w.get("op") or "equal", w.get("op"))} {w.get("value")}')
+        else:
+            out.append(str(w))
+    return ' and '.join(out) or 'all rows'
+
+
+def how(op):
+    """The execution, Copilot style: the formula, rule or operation this step really runs."""
+    a, t, pv = op.get('args') or {}, op['tool'], op.get('preview') or {}
+    try:
+        if t == 'calc_add_column':
+            return f'Formula {pv.get("summary", "").split(" = ", 1)[-1] or a.get("formula")}'
+        if t == 'calc_report':
+            bits = []
+            for x in a.get('tables') or []:
+                if isinstance(x, dict):
+                    bits.append(f'group by {x.get("group_by")}: ' + ', '.join(map(str, x.get('measures') or ['count']))
+                                + (f', sorted by {x["sort"]}' if x.get('sort') else '') + (' + rank' if x.get('rank') else ''))
+            ex = pv.get('formula_example', '')
+            return 'Aggregation — ' + '; '.join(bits) + (f'. Formulas like {ex.replace(";", ",")}' if ex else '')
+        if t == 'calc_highlight_rows':
+            return 'Conditional formatting (whole rows) — ' + pv.get('summary', '').split('rule = ', 1)[-1]
+        if t == 'calc_color_rules':
+            return f'Conditional formatting on {a.get("range")}'
+        if t == 'calc_filter_copy':
+            return f'Filter — {_conds_text(a.get("where"))}' + (f', sorted by {a["sort_by"]}' if a.get('sort_by') else '')
+        if t == 'calc_sort':
+            return f'Sort — {a.get("by")} ' + ('high → low' if str(a.get('order', '')).startswith('desc') else 'low → high')
+        if t == 'calc_clean':
+            return 'Clean — ' + ', '.join(a.get('actions') or []) + ' (copy to a new sheet)'
+        if t == 'calc_chart':
+            return f'{(a.get("type") or "column").title()} chart of {a.get("range")}'
+        if t == 'calc_write':
+            fs = [v for r in a.get('rows') or [] for v in (r if isinstance(r, list) else [r]) if isinstance(v, str) and v.startswith('=')]
+            return f'Table from {a.get("start", "A1")}' + (f' with formulas like {fs[0]}' if fs else '')
+        if t == 'calc_dropdown':
+            return f'Data validation list on {a.get("range")}'
+        if t == 'calc_format':
+            return f'Formatting of {a.get("range")}' + (f' · {op["how_note"]}' if op.get('how_note') else '')
+    except Exception:
+        pass
+    return ''
 
 
 def _colname(c):
@@ -258,19 +351,47 @@ def chart_data(staged, a, doc):
 
 # ---------------------------------------------------------------- chat
 SYS = {
-    'calc': ('You are Lumi, the assistant inside LibreOffice Calc. You build spreadsheets with tools: tables (calc_write: '
-             'headings in the first row, real numbers as numbers, formulas like =SUM(B2:B9) for anything computed), '
-             'charts (calc_chart, from the table\'s range including its heading row; to chart one number column against the '
-             'label column use both ranges, e.g. "A1:A7,F1:F7"), dropdown menus (calc_dropdown), '
-             'colour coding that follows the values (calc_color_rules), formatting (calc_format: header row bold with a '
-             'dark background and white text, number formats, fit=true to widen columns) and new sheets. '
-             'Plan the WHOLE job in one go: write the table first, then dropdowns, colour rules, formatting and charts. '
-             'Your changes are previewed to the user and only happen when they press Insert, so do not ask for '
-             'permission and do not read back what you wrote. If the sheet may already hold data the user means, read it '
-             'first (calc_read) and use the real cell ranges; never invent the user\'s own numbers. For a NEW table or template '
-             'fill every column of every row with realistic sample values (names, dates as YYYY-MM-DD, amounts). Questions about the '
-             'sheet: read it and answer in a few plain sentences. After the tool calls, reply with ONE short sentence '
-             'saying what the preview contains.'),
+    'calc': ('You are Lumi, the assistant inside LibreOffice Calc. '
+             'DATA ALREADY IN THE SHEET (any size): first call calc_profile — it covers EVERY row and gives each column\'s '
+             'letter, exact range (e.g. R2:R9552), type and the data problems. Never use calc_read to judge a big table: it '
+             'shows only the top rows. Then: '
+             'ANALYSE / questions: calc_stats gives exact numbers (counts, averages, sums, shares, per group, with filters). '
+             'To analyse a table, call calc_stats for two or three revealing breakdowns (e.g. the main number column per '
+             'category), then answer with 4 to 6 short findings, each with its numbers, plus the data problems from the '
+             'profile (e.g. mixed currencies). Answer a question in a few plain sentences quoting the numbers. '
+             'CLEAN: calc_clean writes a clean copy to a new sheet; for a plain "clean" use trim, numbers and duplicates, '
+             'and blanks only when the user says what to fill them with. '
+             'TRANSFORM: calc_add_column (a formula for the first data row, filled down every row), calc_sort, '
+             'calc_filter_copy (matching rows to a new sheet). '
+             'REPORT / summary / dashboard / pivot: calc_report makes a new sheet whose every number is a live formula '
+             '(COUNTIFS, AVERAGEIFS…) with a chart per table — use it instead of writing numbers yourself, and never '
+             'average or sum money across different currencies (filter with where, or group by the currency). '
+             'Colour coding by value is calc_color_rules only (each rule has value, op and color), never calc_format; '
+             'to highlight whole rows or transactions that meet a condition use calc_highlight_rows. '
+             'When the user asks to rank, compare, summarise or total groups (by region, product, employee…), build it '
+             'in the sheet with calc_report ("rank": true when they say rank) AND state the answer; only a plain '
+             'question ("which…?", "how many…?") is answered without changing the sheet. '
+             'Every condition the user states (a region, a city, a threshold…) must be a filter condition. '
+             'Rankings: calc_report with "rank": true. A new column from other columns: calc_add_column with '
+             '[Heading] names, e.g. "=[Sales]-[Expenses]". '
+             'Colour rules, dropdowns and formats on existing columns use the exact ranges from calc_profile '
+             '(down to the last data row) and that sheet name. '
+             'NEW TABLES: calc_write (headings in the first row, real numbers as numbers, formulas like =SUM(B2:B9) for '
+             'anything computed; fill every column of every row with realistic sample values), then calc_chart (the '
+             'table\'s range with its heading row; one number column against the labels: "A1:A7,F1:F7"), calc_dropdown, '
+             'calc_color_rules, calc_format (header row bold, dark background, white text; number formats; fit=true). '
+             'A general report: headline numbers (count and the averages of the key number columns) and 2 or 3 '
+             'tables grouped by the main category columns (e.g. top 10 of a place column, a price or rating band), '
+             'each with count and one or two averages; never group a column by itself. '
+             'This is LibreOffice, not Excel: formulas use ";" between arguments and $Sheet.A1 / $\'Sheet name\'.A1 for '
+             'other sheets; FILTER/SORT/UNIQUE do not spill (wrap them in SUM/COUNTA or use the tools); there is no '
+             'LAMBDA or GROUPBY. Follow the LIBREOFFICE REFERENCE below and call calc_help when unsure of a function, '
+             'font or format. calc_format takes CSS colour names or #RRGGBB, an installed font, size, align, border. '
+             'Plan the WHOLE job in one go and stage each change once. Changes are previewed and only happen when the '
+             'user presses Insert, so do not ask for permission and do not read back what you wrote. Never invent the '
+             'user\'s numbers: every number you state comes from a tool result. After tool calls that change the sheet, '
+             'reply with ONE sentence saying what you understood: the columns you used and the operation you chose '
+             '(e.g. "Profit = Sales − Expenses for each employee, as a new column D."). For a question, answer it.'),
     'writer': ('You are Lumi, the assistant inside LibreOffice Writer. When the user asks you to write, draft or create '
                'content (a report, essay, letter, article, proposal…), call draft_document ONCE with the complete text: '
                'a title and sections, each with a heading and two or three full paragraphs of real, specific text '
@@ -488,7 +609,8 @@ def chat(rid, app, doc, text, history, draft=None):
     tools = [t for t in tools if t]
     if app in DRAFT:
         tools.append(DRAFT[app])
-    msgs = [{'role': 'system', 'content': SYS[app] + f'\n\nThe open document is "{doc or "the one in front"}". Today is {time.strftime("%A %d %B %Y")}.'}]
+    msgs = [{'role': 'system', 'content': SYS[app] + f'\n\nThe open document is "{doc or "the one in front"}". Today is {time.strftime("%A %d %B %Y")}.'
+             + _reference(app, text)}]
     for h in (history or [])[-8:]:
         if h.get('role') in ('user', 'assistant') and h.get('content'):
             msgs.append({'role': h['role'], 'content': str(h['content'])[:3000]})
@@ -501,7 +623,8 @@ def chat(rid, app, doc, text, history, draft=None):
         text = (f'{text}\n\n(Change the draft above as asked and call {DRAFT[app]["function"]["name"]} with the WHOLE revised '
                 f'draft: all {old_n} {"sections" if app == "writer" else "slides"}, unless I asked to remove some.)')
     msgs.append({'role': 'user', 'content': text})
-    staged, said = [], ''
+    staged, said, refused = [], '', []
+    profiled, nudged, answer = False, False, ''
     warned, sent_back = False, 0
     first_ask = ' '.join([str(h.get('content', '')) for h in (history or []) if h.get('role') == 'user'][:1])
     old_draft = draft
@@ -512,6 +635,13 @@ def chat(rid, app, doc, text, history, draft=None):
         m = llm(msgs, tools, max_tokens=6000 if app != 'calc' else 2500)
         calls = m.get('tool_calls') or []
         said = (m.get('content') or '').strip()
+        if not calls and app == 'calc' and not staged and not nudged and BUILD.search(asked):
+            nudged, answer = True, said        # "rank all regions": answered in words only → build it in the sheet too
+            msgs.append({'role': 'assistant', 'content': said})
+            msgs.append({'role': 'user', 'content': 'Now build that in the sheet with calc_report (one table grouped as '
+                                                    'asked, "rank": true if I said rank, a chart) so it stays live.'})
+            out(rid, 'status', text='Building it in the sheet…')
+            continue
         if not calls:
             break
         msgs.append({'role': 'assistant', 'content': m.get('content') or '', 'tool_calls': calls})
@@ -561,35 +691,441 @@ def chat(rid, app, doc, text, history, draft=None):
                     res = call(name, args)
                 except Exception as e:
                     res = f'Error: {e}'
+                profiled = profiled or name == 'calc_profile'
             elif name == 'calc_write' and _holes(args.get('rows')):
                 res = ('Not staged: many cells of this table are empty. Write the whole table again with a value in every '
                        'column of every row (realistic sample values when the user gave no data of their own).')
+            elif app == 'calc' and name in ('calc_color_rules', 'calc_dropdown', 'calc_format') and not profiled and \
+                    not any(o['tool'] in ('calc_write', 'calc_report', 'calc_filter_copy', 'calc_clean') for o in staged):
+                res = ('Not staged: first call calc_profile to get the exact sheet name and column ranges of the data, '
+                       'then call this again with them.')
+            elif name == 'calc_color_rules' and not _fill_colors(args, asked) and \
+                    any(not isinstance(r, dict) or not r.get('color') for r in args.get('rules') or [None]):
+                res = 'Not staged: every rule needs a value and a color, e.g. {"value": 4, "op": "greater_equal", "color": "green"}. Call it again.'
             elif name in STAGE_TOOLS[app]:
                 if doc and not args.get('doc'):
                     args['doc'] = doc
+
+                args.pop('dry_run', None)
+                _sheet_prefix(args)
                 op = {'tool': name, 'args': args, 'label': label(name, args)}
-                staged.append(op)
-                out(rid, 'status', text=op['label'] + '…')
                 res = 'Staged: it will be done when the user presses Insert. Continue with the next step or finish.'
+                if name == 'calc_report' and re.search(r'\brank', asked, re.I) and isinstance(args.get('tables'), list) \
+                        and args['tables'] and not any(isinstance(x, dict) and x.get('rank') for x in args['tables']):
+                    if isinstance(args['tables'][0], dict):
+                        args['tables'][0]['rank'] = True          # the user said "rank": the table gets a Rank column
+                        op['label'] = label(name, args)
+                if name in CHECK:                 # a wrong colour, font or formula is found now, not at Insert
+                    ck = call(name, {**args, 'check': True}, timeout=60)
+                    if ck.startswith('Error') or not ck.startswith('OK'):
+                        res, op = (ck.replace('Error: ', '') + ' — not staged: fix it and call the tool again '
+                                   '(calc_help looks up functions, fonts and colours).'), None
+                    elif len(ck) > 2:
+                        op['how_note'] = ck[3:].strip(' ()')
+                if op and name in DRY_RUN:
+                    out(rid, 'status', text=op['label'] + '…')
+                    extra = {'ask': asked} if name in ('calc_filter_copy', 'calc_highlight_rows') else {}
+                    pv = call(name, {**args, 'dry_run': True, **extra}, timeout=180)
+                    miss = re.search(r'No column "([^"]+)"', pv) if pv.startswith('Error') else None
+                    new_cols = {str(o['args'].get('header', '')).strip().lower() for o in staged if o['tool'] == 'calc_add_column'}
+                    if miss and miss.group(1).strip().lower() in new_cols:
+                        # it uses a column an earlier step makes: the numbers exist only after Insert (steps run in order)
+                        op['preview'] = {'summary': f'Uses the new column “{miss.group(1)}” from the step above: '
+                                                    'its numbers are worked out at Insert.'}
+                        res = ('Staged (it uses the new column, so its numbers appear at Insert). Do not stage the '
+                               'column again. Continue with the next step or finish.')
+                    elif pv.startswith('Error'):
+                        res, op = pv + ' — fix the arguments and call the tool again.', None
+                    else:
+                        op['preview'] = json.loads(pv)
+                        res = 'Staged. Preview: ' + json.dumps(op['preview'], ensure_ascii=False)[:2500] + (
+                            '\nContinue with the next step or finish. Report these numbers exactly as they are, never other ones.')
+                if op:
+                    def _same(o):       # the model often stages a step twice (by heading, then by letter): keep the last one
+                        if o['tool'] != name:
+                            return False
+                        if o['args'] == args:
+                            return True
+                        if name in ('calc_format', 'calc_color_rules', 'calc_dropdown'):
+                            return str(o['args'].get('range', '')).upper() == str(args.get('range', '')).upper()
+                        if name == 'calc_add_column':       # one step per new column (Variance and Variance % are two)
+                            return str(o['args'].get('header', '')).strip().lower() == str(args.get('header', '')).strip().lower()
+                        if name in ('calc_filter_copy', 'calc_clean', 'calc_sort'):
+                            return True
+                        if name == 'calc_report':
+                            return (o['args'].get('name') or 'Report') == (args.get('name') or 'Report')
+                        return False
+                    same = next((k for k, o in enumerate(staged) if _same(o)), None)
+                    if same is not None:
+                        staged[same] = op
+                    else:
+                        staged.append(op)
+                    out(rid, 'status', text=op['label'] + '…')
             else:
                 res = f'Unknown tool {name}.'
             print(f'office {name}({json.dumps(args)[:200] if args else ""}) -> {str(res)[:120]!r}', file=sys.stderr, flush=True)
+            if name in STAGE_TOOLS.get(app, []) and str(res).startswith(('Not staged', 'Error')) and 'calc_profile first' not in str(res):
+                refused.append(str(res))
             msgs.append({'role': 'tool', 'tool_call_id': c.get('id', ''), 'content': str(res)[:6000]})
     said = re.sub(r'<think>.*?</think>', '', said, flags=re.S).strip()
+    if answer and staged:
+        said = re.sub(r'<think>.*?</think>', '', answer, flags=re.S).strip()
+    elif answer and not said:
+        said = answer
+    if not staged and refused:        # never claim a change that was not staged
+        said = 'I could not prepare that change: ' + refused[-1].split(' — ')[0].replace('Not staged: ', '').replace('Error: ', '')
     if staged:
+        # "new sheet Summary" + a report: the report goes into that sheet
+        reps = [o for o in staged if o['tool'] == 'calc_report']
+        adds = [o for o in staged if o['tool'] == 'calc_add_sheet']
+        if reps and adds:
+            for r, a in zip(reps, adds):
+                if not r['args'].get('name'):
+                    r['args']['name'] = a['args'].get('name')
+                    r['label'] = label('calc_report', r['args'])
+                    if r.get('preview'):
+                        r['preview']['sheet'] = r['args']['name']
+            staged = [o for o in staged if o['tool'] != 'calc_add_sheet' or o['args'].get('name') not in
+                      {r['args'].get('name') for r in reps}]
+        # "…in a new sheet called Budget": that sheet is made first and every step without a sheet goes into it
+        news = [o['args'].get('name') for o in staged if o['tool'] == 'calc_add_sheet' and o['args'].get('name')]
+        if app == 'calc' and len(news) == 1:
+            for o in staged:
+                if o['tool'] in ('calc_write', 'calc_chart', 'calc_format', 'calc_color_rules', 'calc_dropdown') and not o['args'].get('sheet'):
+                    o['args']['sheet'] = news[0]
+            staged.sort(key=lambda o: o['tool'] != 'calc_add_sheet')
+        _fill_formats(staged, asked)
+        for op in staged:
+            op['how'] = how(op)
+        for op in staged:
+            if op['tool'] == 'calc_write':      # say so when a write would replace cells that hold something
+                n = _filled(op['args'], doc)
+                if n:
+                    op['label'] += f' — replaces {n} filled cell{"s" * (n != 1)}'
+                    op['warn'] = True
         for op in staged:
             if op['tool'] == 'calc_chart':
                 op['args'] = _narrow_chart(op['args'], staged, text)
                 op['label'] = label('calc_chart', op['args'])
                 op['data'] = chart_data(staged, op['args'], doc)
-        out(rid, 'proposal', ops=staged, text=said or 'Here is the preview.')
+                op['how'] = how(op)
+        out(rid, 'proposal', ops=staged, text=(_plain(said) or 'Here is the preview.') + _winners(staged))
     out(rid, 'done', text=said if not staged else '')
+
+
+COLOR_WORDS = r'\b(dark green|dark red|dark blue|green|red|yellow|blue|orange|grey|gray|purple|pink|teal)\b'
+
+
+def _fill_colors(args, ask):
+    """Rules without a colour: take the colours the user named, in order ("green for 4+, red below 3")."""
+    rules = args.get('rules')
+    if not isinstance(rules, list) or not rules or not all(isinstance(r, dict) for r in rules):
+        return False
+    if all(r.get('color') for r in rules):
+        return True
+    named = re.findall(COLOR_WORDS, ask or '', re.I)
+    if len(named) != len(rules):
+        return False
+    for r, c in zip(rules, named):
+        r.setdefault('color', c.lower())
+        r['color'] = r['color'] or c.lower()
+    return True
+
+
+def _filled(a, doc):
+    """How many cells that a staged calc_write covers hold something now (0 when its sheet does not exist yet)."""
+    st, rows = _cell(str(a.get('start', 'A1'))), a.get('rows') or []
+    if not st or not rows:
+        return 0
+    w = max((len(r) if isinstance(r, list) else 1) for r in rows)
+    rng = f'{_colname(st[0])}{st[1] + 1}:{_colname(st[0] + w - 1)}{st[1] + len(rows)}'
+    try:
+        live = json.loads(call('calc_values', {'range': rng, 'sheet': a.get('sheet', ''), 'doc': doc}))['rows']
+    except Exception:
+        return 0
+    return sum(1 for row in live for v in row if v not in ('', None))
+
+
+def _sheet_prefix(args):
+    """'zomato!D2:D99' / '$zomato.D2:D99' → sheet='zomato', range='D2:D99'."""
+    r = args.get('range')
+    if isinstance(r, str):
+        m = re.fullmatch(r"\$?'?([^'!.]+?)'?[!.](\$?[A-Za-z]{1,3}\$?\d*(?::\$?[A-Za-z]{1,3}\$?\d*)?)", r.strip())
+        if m:
+            args['range'] = m.group(2)
+            args.setdefault('sheet', m.group(1))
+
+
+BUILD = re.compile(r'\b(rank\w*|summar\w+|report|compare|comparison|breakdown|pivot|dashboard|per (region|product|month|city|employee|category))\b', re.I)
+APPLY_ONLY = {'calc_scan_table'}         # staged by Lumi itself (scan), never offered to the model
+
+
+VL_PROMPT = ('Copy the table in this picture as compact JSON on ONE line, no spaces, no code fence:\n'
+             '{"title":"..."|null,"header":[...]|null,"rows":[[cell,...,role],...]}\n'
+             'role is the LAST item of each row: i=item, s=section (a name with no amount that groups the lines below), '
+             'st=subtotal, t=tax, f=fee/charge, T=total.\n'
+             'Copy words and numbers exactly as written. header is null when the first line is already data (do not invent one).')
+
+
+def _vl_read(path):
+    """The loaded vision model copies the table (cells + row roles). Only for a picture the user handed Lumi."""
+    import base64, mimetypes
+    data = base64.b64encode(open(path, 'rb').read()).decode()
+    mime = mimetypes.guess_type(path)[0] or 'image/png'
+    body = {'messages': [{'role': 'user', 'content': [{'type': 'image_url', 'image_url': {'url': f'data:{mime};base64,{data}'}},
+                                                      {'type': 'text', 'text': VL_PROMPT}]}],
+            'temperature': 0.1, 'max_tokens': 3000}
+    req = urllib.request.Request(D.URL + '/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=600) as r:
+        j = _json(json.loads(r.read())['choices'][0]['message'].get('content'), 'obj')
+    if not j or not isinstance(j.get('rows'), list) or not j['rows']:
+        raise ValueError('the model did not return a table')
+    return j
+
+
+def _cross_check(t, words, SC):
+    """Mark the numbers the vision model wrote that the plain text reader did not see anywhere in the picture."""
+    seen = set()
+    for w in words:
+        for part in re.findall(r'[\d][\d,.]*', w['t']):
+            p = SC.parse_num(part)
+            if p:
+                seen.add(round(p['v'], 2))
+    if not seen:
+        return 0
+    n, flags = 0, {(r, c) for r, c, _ in t['flags']}
+    for r, row in enumerate(t['rows'][1:], 1):
+        for c, v in enumerate(row):
+            if isinstance(v, float) and (r, c) not in flags and round(v, 2) not in seen and round(v * 100, 2) not in seen:
+                t['flags'].append([r, c, f'the second reader did not see {SC.show(v, t["formats"][c])} in the picture: check it'])
+                n += 1
+    t['flags'].sort()
+    return n
+
+
+def scan(rid, path, doc):
+    """A picture of a table → a preview of the spreadsheet table it becomes. With a vision model loaded it copies
+    the table and the text reader double-checks its numbers; otherwise the text reader alone (no model)."""
+    import office_scan as SC
+    tmp = os.path.join(os.environ.get('XDG_RUNTIME_DIR', '/tmp'), 'lumi-scans')
+    reader = 'ocr'
+    try:
+        out(rid, 'status', text='Reading the picture on this computer…')
+        words = SC.ocr(path)
+        t = None
+        if getattr(D, 'sees_pictures', lambda: False)():
+            out(rid, 'status', text='The vision model is copying the table (about half a minute)…')
+            try:
+                j = _vl_read(path)
+                t = SC.build_cells(j.get('title'), j.get('header'), j['rows'])
+                reader = 'vl'
+                t['crossed'] = _cross_check(t, words, SC) if words else 0
+            except Exception as e:
+                print(f'vision read failed, using the text reader: {e}', file=sys.stderr, flush=True)
+                t = None
+        if t is None:
+            out(rid, 'status', text='Finding rows and columns…')
+            t = SC.build(words)
+    except Exception as e:
+        out(rid, 'done', text=f'I could not turn that picture into a table: {e}')
+        return
+    finally:
+        if os.path.dirname(os.path.abspath(path)) == tmp:      # only the copy the panel made
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    rows, fm = t['rows'], t['formats']
+    nrow, ncol = len(rows) - 1, len(rows[0])
+    money = [rows[0][c] for c, f in enumerate(fm) if f and f.get('kind') == 'money']
+    cur = next((f['sign'] for f in fm if f and f.get('kind') == 'money'), '')
+    shown = SC.preview(t)
+    flagged = {(r, c) for r, c, _ in t['flags']}
+    understood = (f'A table of {nrow} rows × {ncol} columns' + (f' titled “{t["title"]}”' if t['title'] else '') +
+                  f'; headings {", ".join(rows[0])}' + (f'; {", ".join(money)} are {cur} amounts' if money else '') +
+                  _roles_text(t) + '.')
+    vl_name = dict(getattr(D, 'brains', lambda: [])()).get(getattr(D, 'CURRENT', ''), 'the vision model').split(' · ')[0]
+    if reader == 'vl':
+        how = (f'{vl_name} copied the table and its row kinds on this computer; the text reader (RapidOCR) '
+               + ('found every number in the picture too' if not t.get('crossed') else f'could not confirm {t["crossed"]} number(s) (yellow)')
+               + '. Numbers stored as numbers with their format')
+    else:
+        how = (f'Text read on this computer (RapidOCR: {t["words"]} pieces, {t["confidence"] * 100:.0f}% sure on average'
+               + (f', page straightened by {abs(t["angle"])}°' if abs(t['angle']) >= 0.3 else '') + '). Rows and columns from where '
+               'each word sits; numbers stored as numbers with their format')
+    how += (f'; {t["formulas"]} cells become formulas because the picture\'s arithmetic adds up: ' + '; '.join(t['checks'])
+            if t['formulas'] else '') + '.'
+    name = (re.sub(r'\s+', ' ', t['title'])[:28].strip(' -–') or 'Scan') if t['title'] else 'Scan'
+    args = {'rows': rows, 'formats': fm, 'flags': t['flags'], 'total_row': t['total_row'], 'expect': t['expect'],
+            'roles': t.get('roles') or {}, 'name': name, 'doc': doc}
+    notes = [f'{SC._col(c)}{r + 1}: {why}' for r, c, why in t['flags'][:8]]
+    if len(t['flags']) > 8:
+        notes.append(f'… and {len(t["flags"]) - 8} more cells to check.')
+    notes += [f'Text under the table (not written): {n}' for n in t['notes'][:3]]
+    pv = {'summary': f'{nrow} rows × {ncol} columns → new sheet “{name}”' + (f' · {len(t["flags"])} cell{"s" * (len(t["flags"]) != 1)} to check (yellow)'
+                                                                          if t['flags'] else ' · every cell read clearly'),
+          'tables': [{'title': t['title'] or 'Table', 'rows': shown, 'marks': [[r, c] for r, c in flagged if r <= 10],
+                      'more': max(0, nrow - 10)}],
+          'notes': notes}
+    op = {'tool': 'calc_scan_table', 'args': args, 'label': f'New sheet “{name}” from the picture', 'preview': pv, 'how': how}
+    out(rid, 'proposal', ops=[op], text=understood)
+    out(rid, 'done', text='')
+
+
+def _reference(app, text):
+    """The LibreOffice reference entries that fit this request (looked up on this computer, no model)."""
+    if app != 'calc':
+        return ''
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from kb import lookup as KB
+        ref = KB.context(text)
+    except Exception as e:
+        print(f'office reference failed: {e}', file=sys.stderr, flush=True)
+        return ''
+    return ('\n\nLIBREOFFICE REFERENCE for this request (this computer\'s LibreOffice; follow it over Excel habits; '
+            'calc_help looks up more):\n' + ref) if ref else ''
+
+
+def _plain(said):
+    """The one-line 'what I understood': without 'it has been staged / press Insert / anything else?' chatter,
+    markdown tables (the preview shows the table) or odd spaces."""
+    said = re.sub(r'[\u00a0\u202f\u2007\u2009]', ' ', said or '').replace('\u2011', '-')
+    said = '\n'.join(l for l in said.splitlines() if not re.match(r'\s*\|', l))
+    said = re.sub(r'\*\*|__|^#+\s*', '', said, flags=re.M)
+    said = re.sub(r'\s*\n\s*', ' ', said).strip()
+    parts = re.split(r'(?<=[.!?])\s+', said)
+    keep = [p for p in parts if not re.search(r'staged|press(ing)? insert|when you (press|click)|anything else|let me know|'
+                                              r'would you like|feel free|hope this', p, re.I)]
+    return ' '.join(keep or parts[:1])[:600]
+
+
+COLOR_ANY = (r'\b((?:light|dark|pale|deep|medium)\s?-?)?(gr[ae]y|yellow|green|blue|red|orange|pink|purple|violet|teal|navy|'
+             r'salmon|gold|silver|white|black|cyan|beige|lavender|khaki|maroon|olive|coral|tan|brown|ivory|mint)\b')
+
+
+def _fill_formats(staged, asked):
+    """Settings the user asked for in words but no calc_format step carries (bold, a fill colour, a border…):
+    header settings go to the one-row step (the header), border / fit to the widest range. Said in HOW."""
+    fmts = [o for o in staged if o['tool'] == 'calc_format']
+    if not fmts:
+        return
+    def rows(o):
+        m = re.findall(r'(\d+)', str(o['args'].get('range', '')))
+        return (int(m[-1]) - int(m[0]) + 1) if len(m) >= 2 else 1
+    want = {}
+    _fill_format(want, asked)
+    have = lambda k: any(o['args'].get(k) not in (None, '', False) for o in fmts)
+    head = min(fmts, key=rows) if len(fmts) > 1 else fmts[0]
+    wide = max(fmts, key=rows)
+    t = asked.lower()
+    m = re.fullmatch(r'(.*?)(\d+)(:.*?[A-Z]+)(\d+)', str(wide['args'].get('range', '')))
+    if rows(head) > 1 and m and re.search(r'\b(header|heading|headings|title row|first row)\b', t) and \
+            not re.search(r'\b(whole|entire|all)\s+(table|sheet|range)\b[^.,;]*\b(bold|background|fill)', t):
+        # "header bold with a lightgray background" but one step for the whole table: the header gets its own step
+        hr = {**{k: v for k, v in wide['args'].items() if k in ('range', 'sheet', 'doc')},
+              'range': m.group(1) + m.group(2) + m.group(3) + m.group(2)}
+        for k in ('bold', 'background', 'color', 'italic'):
+            if k in wide['args'] and k in want:
+                hr[k] = wide['args'].pop(k)
+        head = {'tool': 'calc_format', 'args': hr, '_added': ['header row ' + hr['range'].split('.')[-1]]}
+        staged.insert(staged.index(wide), head)
+        fmts.insert(0, head)
+        wide['label'] = label('calc_format', wide['args'])
+    for k, v in want.items():
+        if have(k):
+            continue
+        o = wide if k in ('border', 'fit') else head
+        o['args'][k] = v
+        o.setdefault('_added', []).append(k if v is True else f'{k} {v}')
+    for o in fmts:
+        if o.get('_added'):
+            for k in ('background', 'color', 'font'):    # a colour / font from the words that LibreOffice does not know: leave it out
+                if k in o['args'] and any(a.startswith(k + ' ') for a in o['_added']):
+                    try:
+                        ok = call('calc_format', {'range': o['args'].get('range', 'A1'), k: o['args'][k], 'check': True,
+                                                  'doc': o['args'].get('doc', ''), 'sheet': o['args'].get('sheet', '')}, timeout=30)
+                    except Exception:
+                        ok = 'Error'
+                    if not ok.startswith('OK'):
+                        o['args'].pop(k)
+                        o['_added'] = [a for a in o['_added'] if not a.startswith(k + ' ')]
+        if o.get('_added'):
+            o['how_note'] = ' · '.join(x for x in (o.get('how_note'), 'added from your words: ' + ', '.join(o.pop('_added'))) if x)
+            o['label'] = label('calc_format', o['args'])
+        o.pop('_added', None)
+
+
+OFFICE_FONTS = {'calibri', 'cambria', 'arial', 'times new roman', 'helvetica', 'verdana', 'segoe ui', 'georgia',
+                'tahoma', 'consolas', 'courier new', 'garamond', 'aptos', 'century gothic', 'trebuchet ms', 'comic sans ms'}
+
+
+def _fill_format(args, asked):
+    """The format settings named in the user's words, put into args where missing. Returns their names."""
+    t, added = asked.lower(), []
+    for word, key in (('bold', 'bold'), ('italic', 'italic'), ('wrap', 'wrap')):
+        if re.search(rf'\b{word}\b', t) and args.get(key) is None and not re.search(rf'\b(no|not|without|remove)\s+{word}', t):
+            args[key] = True
+            added.append(word)
+    if re.search(r'\b(fit|autofit|auto-fit|widen)\b', t) and not args.get('fit'):
+        args['fit'] = True
+        added.append('fit columns')
+    if re.search(r'\bborders?\b', t) and not args.get('border'):
+        args['border'] = 'outline' if re.search(r'\b(around|outline|outside)\b', t) else 'all'
+        added.append(f'border {args["border"]}')
+    m = re.search(COLOR_ANY + r'\s*(?:background|fill|highlight|shading)|(?:background|fill|shad(?:e|ing))\s*(?:of|in|with|colou?r|:)?\s*' + COLOR_ANY, t)
+    if m and not args.get('background'):
+        c = ''.join(x for x in (m.group(1), m.group(2)) if x) if m.group(2) else ''.join(x for x in (m.group(3), m.group(4)) if x)
+        args['background'] = c.replace(' ', '').replace('-', '')
+        added.append(f'background {args["background"]}')
+    if not args.get('font'):                         # "Calibri font", "font: Times New Roman" (a real font name only)
+        from kb import lookup as KB
+        known = {f.lower() for f in KB.fonts()} | OFFICE_FONTS
+        hit = next((n for n in sorted(known, key=len, reverse=True)
+                    if len(n) > 3 and re.search(rf'\b{re.escape(n)}\b', t)), None)
+        if hit and re.search(r'\bfont|typeface|\bin ' + re.escape(hit), t):
+            args['font'] = hit.title() if hit in OFFICE_FONTS else next(f for f in KB.fonts() if f.lower() == hit)
+            added.append(f'font {args["font"]}')
+    m = re.search(COLOR_ANY + r'\s*(?:text|font|letters)|(?:text|font)\s*(?:colou?r)?\s*(?:in|of|:)?\s*' + COLOR_ANY, t)
+    if m and not args.get('color'):
+        c = ''.join(x for x in (m.group(1), m.group(2)) if x) if m.group(2) else ''.join(x for x in (m.group(3), m.group(4)) if x)
+        args['color'] = c.replace(' ', '').replace('-', '')
+        added.append(f'text {args["color"]}')
+    return added
+
+
+def _winners(staged):
+    """A ranked report answers in words too: ' Top: Pizza (₹15,25,617).' (from the preview's real numbers)."""
+    out = []
+    for o in staged:
+        for tb in ((o.get('preview') or {}).get('tables') or []) if o['tool'] == 'calc_report' else []:
+            rows = tb.get('rows') or []
+            if len(rows) > 2 and rows[0] and rows[0][-1] == 'Rank':
+                first = next((r for r in rows[1:] if r and r[-1] == '1'), None)
+                if first:
+                    out.append(f'{first[0]} ({first[1]})')
+    return (' Top: ' + '; '.join(out) + '.') if out else ''
+
+
+def _roles_text(t):
+    # the kinds of rows the reader found, in words: '; Subscriptions is a section; subtotal, tax and total rows'
+    roles, rows = t.get('roles') or {}, t['rows']
+    secs = [rows[int(r)][0].rstrip(':') for r, k in roles.items() if k == 'section']
+    kinds = [w for w in ('subtotal', 'tax', 'fee', 'total') if w in roles.values()]
+    out = ''
+    if secs:
+        out += f'; {", ".join(secs)} {"is a section" if len(secs) == 1 else "are sections"}'
+    if kinds:
+        out += f'; {", ".join(kinds[:-1]) + " and " + kinds[-1] if len(kinds) > 1 else kinds[0]} row{"s" * (len(kinds) > 1)}'
+    elif t['total_row']:
+        out += '; the last row is a total'
+    return out
 
 
 def apply(rid, ops):
     done = []
     for op in ops or []:
-        if op.get('tool') not in sum(STAGE_TOOLS.values(), []):
+        if op.get('tool') not in sum(STAGE_TOOLS.values(), []) and op.get('tool') not in APPLY_ONLY:
             continue
         out(rid, 'status', text=op.get('label', op['tool']) + '…')
         res = call(op['tool'], op.get('args') or {})
@@ -875,9 +1411,12 @@ def assemble(rid, app, doc, draft, pics, theme, export, new_doc=False):
 
 # ---------------------------------------------------------------- entry
 def handle(c):
+    global MODE
     rid, op = c.get('id'), c.get('op')
     if op == 'stop':
         return stop()
+    if c.get('mode') in MODES:
+        MODE = c['mode']
     with D.busy:
         _cancel.clear()
         try:
@@ -899,6 +1438,17 @@ def handle(c):
                 out(rid, 'done', text='')
             elif op == 'apply':
                 apply(rid, c.get('ops'))
+            elif op == 'brains':
+                out(rid, 'brains', list=getattr(D, 'brains', lambda: [['gpt-oss', 'GPT-OSS 20B']])(),
+                    current=getattr(D, 'CURRENT', 'gpt-oss'))
+            elif op == 'brain':
+                out(rid, 'status', text='Switching model: stopping the old one, loading the new one (about a minute)…')
+                why = D.switch_brain(c.get('brain', ''))
+                out(rid, 'brains', list=D.brains(), current=D.CURRENT)
+                name = dict(D.brains()).get(D.CURRENT, D.CURRENT).split(' · ')[0]
+                out(rid, 'done', text=why or f'Now answering with {name}. Your chat starts fresh with it.')
+            elif op == 'scan':
+                scan(rid, c.get('path', ''), c.get('doc', ''))
             elif op == 'plan':
                 plan(rid, c.get('app'), c.get('draft') or {})
             elif op == 'images':

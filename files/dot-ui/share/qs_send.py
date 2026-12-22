@@ -3,8 +3,8 @@
 
   qs_send.py [FILE...]     (no files: a file picker opens first)
 
-Lists phones as they show up (they must be visible: on the phone, Share → Everyone, or the
-Share screen open), then sends to the one you click. The phone asks to accept and shows a PIN.
+Lists phones as they show up (they must be visible: on the phone, nearby sharing → Everyone, or the
+sharing screen open), then sends to the one you click. The phone asks to accept and shows a PIN.
 """
 import os
 import socket
@@ -68,7 +68,7 @@ class SendWindow(Adw.ApplicationWindow):
         page.add(g1)
 
         self.dev_group = Adw.PreferencesGroup(title='Nearby devices',
-                                              description='On the phone: open Share and set it to be visible to '
+                                              description='On the phone: open nearby sharing and set it to be visible to '
                                                           'Everyone. Both must be on the same Wi-Fi.')
         self.placeholder = Adw.ActionRow(title='Looking for devices…')
         spin = Adw.Spinner() if hasattr(Adw, 'Spinner') else Gtk.Spinner(spinning=True)

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Studio</title>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand">STUDIO<small id="fileinfo">DOT-UI · PHOTO EDITOR</small></div>
+    <div class="tools">
+      <button id="b-open" class="small">Open</button>
+      <span class="sep"></span>
+      <button id="b-undo" class="small ghost" title="Undo (Ctrl+Z)">Undo</button>
+      <button id="b-redo" class="small ghost" title="Redo (Ctrl+Shift+Z)">Redo</button>
+      <span class="sep"></span>
+      <button id="b-before" class="small ghost" title="Hold to see the original (\)">Before</button>
+      <button id="b-fit" class="small ghost" title="Fit (0) · 100% (1)">Fit</button>
+      <span class="zoom num" id="zoomlbl">—</span>
+    </div>
+    <div class="tools right">
+      <button id="b-reset" class="small ghost">Reset all</button>
+      <button id="b-export" class="small primary">Export</button>
+    </div>
+  </header>
+
+  <section id="stage">
+    <canvas id="gl"></canvas>
+    <canvas id="overlay"></canvas>
+    <div id="empty">
+      <div class="drop">
+        <div class="dots"></div>
+        <h1>OPEN A PHOTO</h1>
+        <p class="dim">Drop it here, or <a href="#" id="e-open">choose one</a>. The original is never changed.</p>
+      </div>
+      <div class="label" id="recent-label">Recent</div>
+      <div id="recent"></div>
+    </div>
+    <div id="toast"></div>
+    <div id="busy"><div class="spin"></div><span id="busytext">Working…</span></div>
+  </section>
+
+  <aside id="panel">
+    <div class="histo"><canvas id="hist" width="300" height="86"></canvas><div class="meta dim" id="meta"></div></div>
+    <nav id="tabs">
+      <a data-tab="adjust" class="active">Adjust</a>
+      <a data-tab="crop">Crop</a>
+      <a data-tab="ai">AI</a>
+      <a data-tab="history">History</a>
+    </nav>
+    <div id="tab-adjust" class="tab active"></div>
+    <div id="tab-crop" class="tab"></div>
+    <div id="tab-ai" class="tab"></div>
+    <div id="tab-history" class="tab"><ol id="hist-list"></ol></div>
+  </aside>
+</div>
+
+<div id="dialog" class="hidden">
+  <div class="card">
+    <div class="label bright">Export</div>
+    <div class="field"><span class="dim">Format</span>
+      <div class="seg" id="x-fmt"><a data-v="jpg" class="on">JPEG</a><a data-v="png">PNG</a><a data-v="webp">WebP</a></div></div>
+    <div class="field"><span class="dim">Size</span>
+      <div class="seg" id="x-size"><a data-v="0" class="on">Full</a><a data-v="3840">4K</a><a data-v="2048">2048</a><a data-v="1080">1080</a></div></div>
+    <div class="field" id="x-qrow"><span class="dim">Quality</span><input type="range" id="x-q" min="60" max="100" value="92"><span class="num" id="x-qv">92</span></div>
+    <p class="dim small" id="x-note"></p>
+    <div class="row end"><button class="small ghost" id="x-cancel">Cancel</button><button class="small primary" id="x-go">Save copy</button></div>
+  </div>
+</div>
+
+<script src="gl.js"></script>
+<script src="studio.js"></script>
+<script src="ai.js"></script>
+</body>
+</html>

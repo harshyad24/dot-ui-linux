@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Studio
+Comment=dot-ui photo editor with on-device AI tools
+Exec=python3 /home/USER/dot-ui/studio/studio.py %f
+Icon=applications-graphics
+Terminal=false
+Categories=Graphics;Photography;
+MimeType=image/jpeg;image/png;image/webp;
+StartupWMClass=studio.py
