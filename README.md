@@ -3,13 +3,14 @@
 > **Unofficial fan project.** Inspired by the look of Nothing OS. Not affiliated with, endorsed by
 > or connected to Nothing Technology Limited. No Nothing fonts, logos or apps are included.
 
-Everything customised on this Ubuntu install (Dec 2–22 2026): the theme with accent colours and an optional
+Everything customised on this Ubuntu install (Dec 2–23 2026): the theme with accent colours and an optional
 **Glass UI**, fonts, desktop widgets (incl. Screen Time and weather forecast), Glyph Matrix, display switcher,
 the DOT-UI Quick Settings tiles (Storage, Wellbeing, GPU), paged Quick Settings,
 the **dot-ui notch** (one island for music, timers, calendar, camera and files), **Lumi**, an AI assistant
 that runs entirely on your own computer (GPT-OSS 20B, optional), **Writing Tools** in any app,
 **Lumi for LibreOffice** (chat, charts, documents and slides with AI pictures), **Studio**, a photo editor with
-offline AI tools, **Share** with Android phones,
+offline AI tools, **Share** with Android phones, **Phone** (calls and texts from your Android or iPhone
+over Bluetooth, nothing installed on the phone),
 a **custom lock screen** (your picture, widgets), a mouse button remapper, and the GNOME
 settings that tie them together. App icons are Ubuntu's own.
 
@@ -23,6 +24,15 @@ so it should also work on Fedora, Arch, Debian and others (untested there; see *
 ---
 
 ## Preview
+
+### Phone (23 Dec 2026)
+
+Calls and texts from your phone on the laptop. A call rings in the notch; answer, mute and hang up there.
+Recorded in a headless test run with the demo phone (made-up people, `+1 555 01xx` numbers) and the dot wallpaper.
+
+![Phone](Preview/Tour/09-phone.gif)
+
+[Phone film (MP4, 36 s)](Preview/Tour/dot-ui-phone.mp4)
 
 ### Theme, Glass UI and the lock screen (22 Dec 2026)
 
@@ -133,6 +143,32 @@ cover: Suzanne Valadon, *Portrait of Erik Satie*. Both are public domain, from W
 ---
 
 ## What's new
+
+### v4.1 · 23 Dec 2026
+**Phone** (a new app: app menu › *Phone*)
+* Calls and texts from an **Android phone or iPhone** over Bluetooth, the way a car does it. Nothing is installed
+  on the phone and no account is needed: it uses Bluetooth hands-free (calls), PBAP (contacts, recent calls) and
+  MAP (messages), with PipeWire's own telephony service and BlueZ.
+* Keypad, recent calls, contacts with search, message threads (read and send), and a Setup page that walks you
+  through pairing.
+* **Calls in the notch:** an incoming call shows who is calling with *Decline* and *Answer*; during a call the notch
+  has a timer, mute and hang up. The app shows the same call screen.
+* **Talk through the laptop:** call audio uses the laptop's speakers and microphone. Your voice is cleaned before
+  it reaches the phone (WebRTC voice processing in PipeWire: background noise and echo removed, level evened out),
+  and the built-in microphone's boost is turned down during a call and put back after.
+* **Temporary memory:** contacts, recent calls and messages live only in memory while the phone is connected and
+  are erased when it disconnects. Nothing from the phone is written to disk, and the log holds no names, numbers or
+  text.
+* Limits: standard (narrowband) call quality, since wideband audio fails on some Bluetooth chips (here an Intel
+  9560); an iPhone shares only the messages that arrive while it is connected; WhatsApp and other apps' calls
+  don't go over Bluetooth.
+
+**Glass UI:** Quick Settings now blur what is really behind them (windows included), not only the wallpaper.
+
+**Two new two-tone colours:** **Crimson Cobalt** (blue text with red fills) and **Citrine Cobalt** (blue text with
+yellow fills and dark text on yellow).
+
+Demo films now always use the repo's own dot wallpaper, never the one on the recording computer.
 
 ### v4 · 22 Dec 2026
 **Theme** (a new DOT-UI page)
@@ -333,6 +369,8 @@ Then **log out and back in**. That's it.
   home folder: `~/.themes`, `~/.local/share/…`, `~/.config/…`, `~/.local/bin` and `~/dot-ui`.
 * **Never uses `sudo`** and refuses to run as root. It doesn't touch `/etc`, drivers, GRUB or the boot splash
   (the boot splash is a separate, optional script you run yourself).
+* **Phone:** adds a user service (`dot-ui-phone.service`) and one PipeWire setting that switches on hands-free
+  calls, then restarts WirePlumber (sound pauses for a second). No password needed.
 * **Saves first:** your current files and settings go to `~/.local/share/nothing-setup-backups/<date>/`
   with a `restore.sh` that puts everything back.
 * **Changes about 20 GNOME settings** (fonts, accent colour, window buttons, dock, top bar, power button,
@@ -351,6 +389,7 @@ Then **log out and back in**. That's it.
 | "Use My Location" (weather) | GNOME Location Services | off by default |
 | Song lyrics in the notch | [lrclib.net](https://lrclib.net) (track title and artist) | while music plays with lyrics on |
 | Share | your phone, directly over your Wi-Fi network (mDNS) and Bluetooth | only while Share is on |
+| Phone | only your own phone, over Bluetooth (nothing goes to the internet) | while the phone is connected |
 | Lumi "search the web" | opens DuckDuckGo in your browser | only when you ask |
 | AI models (setup only) | Hugging Face, when you download GPT-OSS / voice / FLUX models | once, during setup |
 
@@ -405,6 +444,9 @@ Two parts: the desktop (one command) and, if you want them, the AI parts.
 2. Log out and back in. `./install.sh --check` confirms everything is in place.
 3. Open DOT-UI › Theme to pick the style (dot-ui or Glass UI), a colour, and the lock-screen picture and widgets.
    Glass UI needs `python3-pil` (it makes the frosted picture).
+4. Phone: pair your phone in Settings → Bluetooth, then open *Phone* and follow its Setup page. On an iPhone, turn
+   on *Sync Contacts* and *Show Notifications* for this computer (Settings › Bluetooth › ⓘ); on Android, allow
+   contacts and messages when asked, or later in the phone's Bluetooth settings for this computer.
 
 ### Part 2: the AI parts (optional)
 **You need:** an NVIDIA GPU with 6 GB+ VRAM and the NVIDIA driver, 16 GB RAM (14 GB works), about 25 GB of
@@ -557,6 +599,7 @@ folder (nothing is installed).
 | Lumi for LibreOffice chat panel | `~/dot-ui/office/` |
 | LibreOffice add-on (Lumi menu) | `~/dot-ui/libreoffice/` |
 | Share, mouse remapper | `~/dot-ui/share/`, `~/dot-ui/devices/` |
+| Phone (app, service `dot-ui-phone.service`, PipeWire setting `51-dot-ui-phone.conf`); nothing from the phone is stored | `~/dot-ui/phone/`, `~/.config/systemd/user/`, `~/.config/wireplumber/wireplumber.conf.d/`, menu entry *Phone* |
 | Studio photo editor (its AI models: `~/models/studio`, `~/models/rembg`) | `~/dot-ui/studio/`, menu entry *Studio* |
 | GPT-OSS launcher (chat in the browser, port 8080) | `~/llama.cpp/start-gpt-oss.sh`, menu entry *GPT-OSS Chat* |
 | Boot extras (need `sudo`, see step 6 above) | `~/dot-ui/boot/` (fast boot) |
@@ -652,6 +695,7 @@ git add -A && git commit -m "Update" && git push
   Settings → Appearance, pick the default style.
 * Boot extras: `sudo ~/dot-ui/boot/fast-boot.sh --undo`.
 * Login-screen picture: `pkexec bash ~/dot-ui/login-screen/undo.sh`.
+* Phone: `~/dot-ui/phone/uninstall.sh` (add `--forget` to also remove its settings and log).
 * Power button back to asking: `gsettings set org.gnome.settings-daemon.plugins.power power-button-action interactive`.
 
 ---
@@ -681,6 +725,9 @@ git add -A && git commit -m "Update" && git push
 | Lock picture looks like plain fog | Set Blur to *Soft* or *Off* in DOT-UI › Theme. |
 | Glass UI looks solid | Needs `python3-pil`; then switch the style off and on again in DOT-UI › Theme. |
 | "Power Off in 60 seconds" after opening the lid | The laptop sends a power-button press with the lid; the installer sets the power button to do nothing. |
+| Phone: no calls in the notch | The phone must be connected (not only paired) with *Phone calls* allowed. The service log is `~/.cache/dot-ui/phone.log`; `systemctl --user restart dot-ui-phone` restarts it. |
+| Phone: no messages from Android | Turn on *Message access* for this computer in the phone's Bluetooth settings, then press *Sync*. |
+| Phone: the caller hears noise | Use a headset, or keep the laptop's own mic; the voice cleaning needs about 3 seconds at the start of a call to learn the room. |
 | GRUB menu still appears | It shows once after a failed boot, on purpose. Otherwise run `sudo ~/dot-ui/boot/fast-boot.sh` again after big updates. |
 
 `AUDIT.md` lists every customisation and its exact location.
@@ -726,7 +773,7 @@ same licence. Parts made by others keep their own licences, listed below; their 
 | Voice: onnx-asr, Silero VAD, Parakeet TDT (not included, downloaded) | [istupakov/onnx-asr](https://github.com/istupakov/onnx-asr), [snakers4/silero-vad](https://github.com/snakers4/silero-vad), [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | MIT, MIT, CC-BY-4.0 |
 | Studio models: IS-Net (rembg), MobileSAM, LaMa, Real-ESRGAN (not included, downloaded) | [danielgatis/rembg](https://github.com/danielgatis/rembg), [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | Apache-2.0, Apache-2.0, Apache-2.0, BSD-3-Clause |
 | Lyrics | [lrclib.net](https://lrclib.net) | free API |
-| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio and its icon, Theme page, Glass UI, dot-lock lock screen, login-screen kit, mouse remapper, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | GPL-3.0-or-later ([`LICENSE`](LICENSE)) |
+| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio and its icon, Phone and its icon, Theme page, Glass UI, dot-lock lock screen, login-screen kit, mouse remapper, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | GPL-3.0-or-later ([`LICENSE`](LICENSE)) |
 
 **Glyph Museum glyphs.** The 8 imported glyphs in `files/config/nothing-widgets/glyphs/` are community
 designs from [Glyph Museum](https://glyphmuseum.com); each file links to its post. Thanks to their authors:

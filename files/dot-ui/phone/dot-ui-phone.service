@@ -1,0 +1,11 @@
+[Unit]
+Description=dot-ui Phone (calls and messages from your phone over Bluetooth)
+After=pipewire.service wireplumber.service
+
+[Service]
+ExecStart=/usr/bin/python3 %h/dot-ui/phone/phone_daemon.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

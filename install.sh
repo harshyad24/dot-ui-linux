@@ -75,6 +75,7 @@ MAP=(
   "dot-ui/libreoffice                dot-ui/libreoffice"
   "dot-ui/share                     dot-ui/share"
   "dot-ui/studio                    dot-ui/studio"
+  "dot-ui/phone                     dot-ui/phone"
   "dot-ui/devices                    dot-ui/devices"
   "dot-ui/login-screen               dot-ui/login-screen"
   "dot-ui/studio/icons/org.dotui.Studio.svg  .local/share/icons/hicolor/scalable/apps/org.dotui.Studio.svg"
@@ -290,6 +291,10 @@ if [ $DATA = 1 ]; then      # to-do list, notes, tray + icon choices, Share name
 fi
 run fc-cache -f "$H/.local/share/fonts" >/dev/null
 ok "files installed"
+# dot-ui Phone: hands-free calls on in PipeWire, menu entry, background service (no password needed)
+if [ -f "$H/dot-ui/phone/install.sh" ]; then
+    run bash "$H/dot-ui/phone/install.sh" && ok "Phone installed (pair your phone in Bluetooth settings, then open Phone)"
+fi
 # app icons stay Ubuntu's own (Yaru): no icon skins
 # ------------------------------------------------------------------ snap apps + VS Code
 say "5/7 Window-button style for snap apps (Brave, Steam, Thunderbird…)"
@@ -365,6 +370,7 @@ cat <<EOM
    • Super+P: display switcher.
    • Lumi (AI, GPT-OSS on this computer): F5. Needs llama.cpp + the model first: see the README, "Setup guide".
    • Lumi for LibreOffice: the sparkle button on Writer, Calc and Impress documents.
+   • Phone: pair your Android or iPhone in Settings → Bluetooth, then open Phone. Calls ring in the notch.
    • Theme (in the DOT-UI app): style (dot-ui or Glass UI), accent colour, lock-screen picture and widgets.
    • Login screen picture (optional, needs your password once):
        python3 ~/dot-ui/login-screen/make.py && pkexec bash ~/dot-ui/login-screen/install.sh

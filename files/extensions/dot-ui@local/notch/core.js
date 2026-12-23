@@ -15,6 +15,7 @@ import {Conf, box, vbox, label, icon, later, clearSource, HELPER, fmtClock, file
 import {Media, Timers, Todo, Notes, Tray, Clip, Battery, Bluetooth, Camera, Downloads, Calendar, Cpu} from './services.js';
 import {Pages} from './pages.js';
 import {Live} from './live.js';
+import {PhoneLive} from './phone.js';
 import {NotchDBus} from './dbus.js';
 
 const SH = 14;              // shoulder size: the inverse curve where the notch meets the top edge
@@ -85,6 +86,11 @@ export class Notch {
         this._build();
         this.pages = new Pages(this);
         this.live = new Live(this);
+        try {
+            this.phone = new PhoneLive(this);     // calls from dot-ui Phone
+        } catch (e) {
+            logError(e, 'dot-ui notch phone');
+        }
         this._wire();
         this._dbus = new NotchDBus(this);
         this._applyConf();
@@ -905,6 +911,7 @@ export class Notch {
                 this._dm._indicator?.disconnect(this._unreadId);
         }
         this._dbus?.destroy();
+        this.phone?.destroy();
         this.live?.destroy();
         this.pages?.destroy();
         for (const s of [this.media, this.timers, this.todo, this.notes, this.clip, this.battery, this.bt, this.camera, this.downloads, this.calendar, this.cpu])

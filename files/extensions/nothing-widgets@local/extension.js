@@ -1206,7 +1206,7 @@ class WeatherWidget extends NWidget {
         const src = this.mgr.dir.get_child('icons').get_child('weather').get_child(`${name}-${variant}.svg`);
         if (ACCENT)
             // two-tone colours (Crimson Gold): sky icons in the second colour, numbers stay in the first
-            return Gio.FileIcon.new(tintedIcon(src, `${name}-${variant}`, this.mgr.dark ? ACCENT.fill ?? ACCENT.bright : ACCENT.fillDeep ?? ACCENT.deep));
+            return Gio.FileIcon.new(tintedIcon(src, `${name}-${variant}`, this.mgr.dark ? ACCENT.fill ?? ACCENT.bright : ACCENT.fillText ?? ACCENT.fillDeep ?? ACCENT.deep));
         return Gio.FileIcon.new(src);
     }
 }

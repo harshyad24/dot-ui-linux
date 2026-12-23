@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone</title>
+<link rel="stylesheet" href="phone.css">
+</head>
+<body>
+<div id="app">
+  <aside id="rail">
+    <div class="brand">PHONE<small>DOT-UI · CALLS AND MESSAGES</small></div>
+
+    <div id="device" class="device">
+      <div class="dev-row"><span id="dev-dot" class="dot"></span><span id="dev-name">No phone</span></div>
+      <div id="dev-sub" class="label">Not connected</div>
+      <div class="dev-actions">
+        <button id="b-sync" class="small" title="Contacts, recent calls and messages">Sync</button>
+        <button id="b-connect" class="small ghost hidden">Connect</button>
+      </div>
+      <div id="sync-info" class="tiny dim"></div>
+    </div>
+
+    <nav id="nav">
+      <button data-tab="keypad" class="tab on"><i class="ic ic-keypad"></i>Keypad</button>
+      <button data-tab="recents" class="tab"><i class="ic ic-recents"></i>Recents<span id="badge-missed" class="badge hidden"></span></button>
+      <button data-tab="contacts" class="tab"><i class="ic ic-contacts"></i>Contacts</button>
+      <button data-tab="messages" class="tab"><i class="ic ic-messages"></i>Messages<span id="badge-msg" class="badge hidden"></span></button>
+      <button data-tab="setup" class="tab"><i class="ic ic-setup"></i>Setup</button>
+    </nav>
+    <div class="rail-foot tiny dim">Bluetooth only · nothing installed on the phone<br>Nothing is saved: contacts, calls and messages are erased when the phone disconnects</div>
+  </aside>
+
+  <main id="main">
+    <!-- keypad -->
+    <section id="tab-keypad" class="tab-page">
+      <div class="keypad-wrap">
+        <input id="dial" class="dial num" placeholder="Enter a number" autocomplete="off" spellcheck="false">
+        <div id="dial-match" class="dial-match dim"></div>
+        <div id="keys" class="keys"></div>
+        <div class="dial-actions">
+          <button id="b-call" class="round call" title="Call"><i class="ic ic-call"></i></button>
+          <button id="b-back" class="round ghost" title="Delete"><i class="ic ic-back"></i></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- recents -->
+    <section id="tab-recents" class="tab-page hidden">
+      <header class="page-head"><div class="label bright">Recent calls</div>
+        <div class="seg"><button data-f="all" class="small on">All</button><button data-f="missed" class="small">Missed</button></div></header>
+      <div id="recents" class="list"></div>
+    </section>
+
+    <!-- contacts -->
+    <section id="tab-contacts" class="tab-page hidden">
+      <header class="page-head"><div class="label bright">Contacts</div>
+        <input id="search" class="search" placeholder="Search" spellcheck="false"></header>
+      <div id="contacts" class="list"></div>
+    </section>
+
+    <!-- messages -->
+    <section id="tab-messages" class="tab-page hidden">
+      <div class="msg-grid">
+        <div class="threads-col">
+          <header class="page-head"><div class="label bright">Messages</div>
+            <button id="b-new" class="small" title="New message">New</button></header>
+          <div id="threads" class="list"></div>
+        </div>
+        <div class="thread-col">
+          <header class="page-head thread-head"><div><div id="t-name" class="t-name">Choose a conversation</div>
+            <div id="t-num" class="label"></div></div>
+            <button id="t-call" class="small hidden">Call</button></header>
+          <input id="to" class="to hidden" placeholder="To: name or number" spellcheck="false">
+          <div id="bubbles" class="bubbles"></div>
+          <div class="compose">
+            <textarea id="text" rows="1" placeholder="Text message" disabled></textarea>
+            <button id="b-send" class="primary" disabled>Send</button>
+          </div>
+          <div id="msg-note" class="tiny dim compose-note"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- setup -->
+    <section id="tab-setup" class="tab-page hidden">
+      <div class="setup">
+        <div class="label bright">Set up once</div>
+        <h1>Your phone, on this computer</h1>
+        <p class="dim">Calls, contacts and messages over Bluetooth, the way a car does it. Nothing to install on the phone.</p>
+        <ol class="steps">
+          <li><b>Turn on Bluetooth</b> here and on the phone. <button id="b-bt" class="small">Turn on Bluetooth</button></li>
+          <li><b>Pair the phone</b> in Settings › Bluetooth (choose your phone, confirm the code on both).
+            <button id="b-settings" class="small">Open Bluetooth settings</button></li>
+          <li><b>Allow access on the phone</b>
+            <div class="os">
+              <div><div class="label bright">iPhone</div>Settings › Bluetooth › ⓘ next to this computer:<br>
+                turn on <b>Sync Contacts</b> and <b>Show Notifications</b> (messages).</div>
+              <div><div class="label bright">Android</div>Allow <b>contacts</b> and <b>messages</b> when the phone asks.<br>
+                In the phone's Bluetooth settings for this computer: <b>Phone calls</b>, <b>Contact sharing</b>, <b>Text messages</b> on.</div>
+            </div></li>
+          <li><b>Done.</b> When the phone connects, contacts, recent calls and messages sync by themselves. They live only in memory and are erased when it disconnects.</li>
+        </ol>
+        <div class="label">Phones paired with this computer</div>
+        <div id="phones" class="list phones"></div>
+        <p class="tiny dim">Video calls, WhatsApp and chat apps do not travel over Bluetooth. iPhone shares only the messages
+          that arrive while it is connected (not older ones).</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- call screen -->
+<div id="call" class="call-screen hidden">
+  <div class="call-card">
+    <div id="c-state" class="label">Incoming call</div>
+    <div id="c-name" class="c-name">—</div>
+    <div id="c-num" class="c-num num dim"></div>
+    <div id="c-time" class="c-time num"></div>
+    <div id="c-keys" class="keys small-keys hidden"></div>
+    <div id="c-incoming" class="c-row">
+      <button id="c-decline" class="round red" title="Decline"><i class="ic ic-end"></i></button>
+      <button id="c-answer" class="round call" title="Answer"><i class="ic ic-call"></i></button>
+    </div>
+    <div id="c-active" class="c-row hidden">
+      <button id="c-mute" class="round ghost" title="Mute"><i class="ic ic-mute"></i></button>
+      <button id="c-pad" class="round ghost" title="Keypad"><i class="ic ic-keypad"></i></button>
+      <button id="c-end" class="round red" title="Hang up"><i class="ic ic-end"></i></button>
+    </div>
+    <div class="tiny dim c-foot">Voice through this computer's microphone and speakers</div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+<script src="phone.js"></script>
+</body>
+</html>

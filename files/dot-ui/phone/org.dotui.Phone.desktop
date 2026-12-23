@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Phone
+Comment=Calls and messages from your phone, over Bluetooth
+Exec=python3 @DIR@/phone.py
+Icon=org.dotui.Phone
+Terminal=false
+Categories=Network;Telephony;
+Keywords=call;dial;sms;message;contacts;bluetooth;iphone;android;
+StartupWMClass=phone.py

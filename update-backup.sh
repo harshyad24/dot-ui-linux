@@ -1,5 +1,6 @@
 #!/bin/bash
 # Re-collects every customization from THIS computer into ./files (run any time you change something).
+# 2026-12-23: adds dot-ui Phone (~/dot-ui/phone: calls + texts from Android/iPhone over Bluetooth; nothing from the phone is ever saved, so there is nothing personal to copy).
 # 2026-12-22: adds the Theme page (accent colours, Glass UI), the custom lock screen (dot-lock@local), the login-screen
 #   picture kit (~/dot-ui/login-screen) and the power-button setting; the icon skins and WhiteSur-grey icons are gone (stock Yaru icons).
 # 2026-12-19: adds Studio (photo editor, ~/dot-ui/studio; its AI models in ~/models/studio are downloaded, not copied); Share (Android file sharing) is collected with the rest of dot-ui.
@@ -73,9 +74,9 @@ fi
 echo "[wallpapers]"
 copy .local/share/backgrounds                     backgrounds
 
-echo "[DOT-UI suite: app, notch, Ghost, Writing Tools, LibreOffice add-on, Share, Devices, Studio, boot]"
+echo "[DOT-UI suite: app, notch, Ghost, Writing Tools, LibreOffice add-on, Share, Devices, Studio, Phone, boot]"
 mkdir -p "$N/dot-ui"
-for d in app README.md reference boot dev notch ghost office libreoffice share studio devices icons login-screen previews backups; do
+for d in app README.md reference boot dev notch ghost office libreoffice share studio phone devices icons login-screen previews backups; do
     copy dot-ui/$d dot-ui/$d
 done
 find "$N/dot-ui" -name '__pycache__' -prune -exec rm -rf {} +

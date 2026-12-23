@@ -41,14 +41,19 @@ mkdir -p $T/config/glib-2.0/settings
 list=$(for u in $UUIDS $SYS dotuitest@local; do printf "'%s'," $u; done)
 # your settings, read-only, minus the shell section we override
 dconf dump / | python3 -c "
-import sys,re
-out=[];sh=False
+import sys,re,os
+out=[];sh=False;bg=False;pub=os.environ.get('DEMO_WALLPAPER','')
 for l in sys.stdin.read().splitlines():
-    if l.startswith('['): sh = l.strip()=='[org/gnome/shell]'
+    if l.startswith('['): sh = l.strip()=='[org/gnome/shell]'; bg = l.strip() in ('[org/gnome/desktop/background]','[org/gnome/desktop/screensaver]')
     if sh and l.split('=')[0] in ('enabled-extensions','disable-user-extensions','disabled-extensions'): continue
+    if pub and bg and l.split('=')[0] in ('picture-uri','picture-uri-dark','picture-options','primary-color'): continue
     out.append(l)
 print('\n'.join(out))" > $T/config/glib-2.0/settings/keyfile
 printf "\n[org/gnome/shell]\nenabled-extensions=[%s]\ndisable-user-extensions=false\nwelcome-dialog-last-shown-version='99'\n[org/gnome/desktop/interface]\nenable-hot-corners=false\n" "${list%,}" >> $T/config/glib-2.0/settings/keyfile
+# public film: the repo's own wallpaper, never the one on this computer (it may be a personal or copyrighted picture)
+if [ -n "${DEMO_WALLPAPER:-}" ]; then
+  printf "[org/gnome/desktop/background]\npicture-uri='file://%s'\npicture-uri-dark='file://%s'\npicture-options='zoom'\n[org/gnome/desktop/screensaver]\npicture-uri='file://%s'\n" "$DEMO_WALLPAPER" "$DEMO_WALLPAPER" "$DEMO_WALLPAPER" >> $T/config/glib-2.0/settings/keyfile
+fi
 env -i ${DOTUI_CAM_DIR:+DOTUI_CAM_DIR=$DOTUI_CAM_DIR} ${DOTUI_TERM_IDLE_S:+DOTUI_TERM_IDLE_S=$DOTUI_TERM_IDLE_S} GDK_DEBUG=no-portals GTK_USE_PORTAL=0 HOME=$HOME PATH=$PATH USER=$USER XDG_CONFIG_HOME=$T/config XDG_DATA_HOME=$T/data XDG_RUNTIME_DIR=$T/run XDG_CACHE_HOME=$T/cache XDG_STATE_HOME=$T/state \
   XDG_DATA_DIRS=/usr/share/ubuntu:/usr/share/gnome:/usr/local/share:/usr/share:/var/lib/snapd/desktop:/var/lib/flatpak/exports/share:$HOME/.local/share/flatpak/exports/share GSETTINGS_BACKEND=keyfile \
   timeout $TMO dbus-run-session -- gnome-shell --headless --wayland --no-x11 --virtual-monitor 1920x1080 > "$OUT/shell.log" 2>&1 &

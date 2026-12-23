@@ -35,6 +35,8 @@ whether it is in the backup, and where it lives.
 | ✔ | `~/dot-ui/libreoffice/` | LibreOffice add-on (Lumi menu, Writing Tools toolbar) |
 | ✔ | `~/dot-ui/share/`, `~/dot-ui/devices/` | Share, mouse remapper (+ user service) |
 | ✔ | `~/dot-ui/studio/` | Studio photo editor (models downloaded by `get-models.sh`) |
+| ✔ | `~/dot-ui/phone/` | Phone: calls and texts over Bluetooth (app, service, notch call peek in `dot-ui@local/notch/phone.js`) |
+| ✔ | `~/.config/systemd/user/dot-ui-phone.service`, `~/.config/wireplumber/wireplumber.conf.d/51-dot-ui-phone.conf`, `~/.local/share/applications/org.dotui.Phone.desktop`, `~/.local/share/icons/hicolor/scalable/apps/org.dotui.Phone.svg` | Phone service, hands-free calls setting (mSBC off), menu entry and icon (made by `~/dot-ui/phone/install.sh`) |
 | ✔ | `~/dot-ui/login-screen/` | login-screen picture kit (`make.py`, `install.sh`, `undo.sh`); its `build/` (your picture) and `tools/` are rebuilt, not packaged |
 | ✔ | `~/llama.cpp/start-gpt-oss.sh`, `~/.local/share/applications/gpt-oss.desktop` | GPT-OSS chat launcher |
 | ✖ | `~/llama.cpp`, `~/stable-diffusion.cpp`, `~/whisper.cpp` builds, `~/models/`, `~/.cache/huggingface` | built / downloaded by the Setup guide |

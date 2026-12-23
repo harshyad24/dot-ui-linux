@@ -31,7 +31,7 @@ export function readTheme() {
 function twoTone(c, dark) {
     const B = c.bright, D = c.deep;
     // red that reads as small text: lifted on dark surfaces, the deep fill on light ones
-    const rT = mix(c.fill, '#ffffff', 0.22), rTD = c.fillDeep;
+    const rT = mix(c.fill, '#ffffff', 0.22), rTD = c.fillText || c.fillDeep;
     const Q = dark ? B : D;
     return `
 /* ---- two-tone: second colour on labels and edges ---- */
@@ -60,6 +60,8 @@ function css(c, dark) {
     const B = c.bright, D = c.deep, ON = c.on;
     // fills (two-tone colours like Crimson Gold: gold text, red fills); plain colours fill with their text shade
     const F = c.fill || B, FD = c.fillDeep || D, OF = c.onFill || ON, OFD = c.onFillDeep || '#ffffff';
+    // the fill colour used as text on light surfaces (a pale fill like yellow needs a deeper shade to read)
+    const FT = c.fillText || FD;
     // Quick Settings: bright fill in dark mode, deep fill in light mode
     const Q = dark ? F : FD, QON = dark ? OF : OFD;
     const Qh = dark ? mix(F, '#ffffff', 0.15) : mix(FD, '#000000', 0.12);
@@ -69,7 +71,7 @@ function css(c, dark) {
 .nw-dark StWidget.nw-card { color: ${B} !important; }
 .nw-light StWidget.nw-card { color: ${D} !important; }
 .nw-dark StWidget.nw-large-colon, .nw-dark StWidget.nw-date-day, .nw-dark StWidget.nw-todo-plus { color: ${F} !important; }
-.nw-light StWidget.nw-large-colon, .nw-light StWidget.nw-date-day, .nw-light StWidget.nw-todo-plus { color: ${FD} !important; }
+.nw-light StWidget.nw-large-colon, .nw-light StWidget.nw-date-day, .nw-light StWidget.nw-todo-plus { color: ${FT} !important; }
 .nw-dark StWidget.nw-progress-fill, .nw-dark StWidget.nw-knob, .nw-dark StWidget.nw-large-vdot,
 .nw-dark StWidget.nw-wbh-dot-red, .nw-dark StWidget.nw-stack-dot:active { background-color: ${F} !important; }
 .nw-light StWidget.nw-progress-fill, .nw-light StWidget.nw-knob, .nw-light StWidget.nw-large-vdot,

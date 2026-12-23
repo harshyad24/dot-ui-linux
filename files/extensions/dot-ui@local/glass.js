@@ -3,12 +3,18 @@
 // running). Glass surfaces show the part of it that lies behind them:
 //   - desktop widgets (nothing-widgets reads ~/.cache/dot-ui/glass/current.json),
 //   - the Quick Settings panel and the dock background (here),
-// and a see-through glass plate sits behind app icons in the dock and the app grid; the icons themselves and
+// Quick Settings opens over windows, so it gets real live glass instead: a blurred live copy of what lies behind
+// it (wallpaper, widgets, windows), cut to the panel's rounded shape. It exists only while the panel is open.
+// A see-through glass plate sits behind app icons in the dock and the app grid; the icons themselves and
 // the notch are left as they are.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Clutter from 'gi://Clutter';
+import Cogl from 'gi://Cogl';
+import GObject from 'gi://GObject';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
+import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -16,6 +22,27 @@ import {readTheme} from './accent.js';
 
 const DIR = GLib.build_filenamev([GLib.get_user_cache_dir(), 'dot-ui', 'glass']);
 const CURRENT = GLib.build_filenamev([DIR, 'current.json']);
+// rounds the corners of the live blur (the blur itself can't)
+const RoundMask = GObject.registerClass(class DotGlassRoundMask extends Shell.GLSLEffect {
+    _init(radius) {
+        super._init();
+        this._radius = radius;
+    }
+
+    vfunc_build_pipeline() {
+        this.add_glsl_snippet(Cogl.SnippetHook.FRAGMENT, 'uniform vec2 sz; uniform float rad;',
+            'vec2 p = cogl_tex_coord_in[0].xy * sz; vec2 h = sz * 0.5; vec2 q = abs(p - h) - (h - rad);\n' +
+            'float d = length(max(q, 0.0)) - rad; cogl_color_out *= clamp(0.5 - d, 0.0, 1.0);', false);
+    }
+
+    vfunc_paint_target(node, ctx) {
+        const [w, h] = this.get_actor().get_size();
+        this.set_uniform_float(this.get_uniform_location('sz'), 2, [w, h]);
+        this.set_uniform_float(this.get_uniform_location('rad'), 1, [this._radius]);
+        super.vfunc_paint_target(node, ctx);
+    }
+});
+
 const HELPER = GLib.build_filenamev([GLib.path_get_dirname(import.meta.url.replace(/^file:\/\//, '')), 'glassbg.py']);
 
 function css(dark) {
@@ -95,7 +122,9 @@ export class Glass {
         if (this._qsMenu) {
             this._qsOpenId = this._qsMenu.connect('open-state-changed', (_m, open) => {
                 if (open && this._on)
-                    this._paintSoon();
+                    this._liveOn();
+                else
+                    this._liveOff();
             });
         }
         this._later(true);
@@ -107,9 +136,21 @@ export class Glass {
             return;
         this._idle = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 300, () => {
             this._idle = 0;
+            // one refresh at a time: a second one waits for the first (two would build the same files)
+            if (this._busy) {
+                this._again = true;
+                return GLib.SOURCE_REMOVE;
+            }
             const np = this._newPicture;
             this._newPicture = false;
-            this._refresh(np).catch(e => console.error('dot-ui glass:', e));
+            this._busy = true;
+            this._refresh(np).catch(e => console.error('dot-ui glass:', e)).finally(() => {
+                this._busy = false;
+                if (this._again) {
+                    this._again = false;
+                    this._later();
+                }
+            });
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -309,9 +350,11 @@ export class Glass {
         const uri = Gio.File.new_for_path(img).get_uri();
         const qsBox = this._qsMenu?.box;
         for (const a of this._surfaces.keys()) {
+            if (a === qsBox)
+                continue;   // live glass, see _liveOn
             const [x, y] = a.get_transformed_position();
             // Quick Settings gets a lighter glass in dark mode
-            const u = a === qsBox && this._dark() && g.paneldark ? Gio.File.new_for_path(g.paneldark).get_uri() : uri;
+            const u = uri;
             const style = `background-image: url("${u}"); background-size: ${g.w}px ${g.h}px; ` +
                 `background-position: ${Math.round(g.x - x)}px ${Math.round(g.y - y)}px; background-color: transparent;`;
             if (a._dotGlass !== style) {
@@ -320,6 +363,94 @@ export class Glass {
                 a._dotGlass = style;
             }
         }
+    }
+
+    /* ---- Quick Settings: live glass ---- */
+
+    _liveOn() {
+        this._liveOff();
+        const box = this._qsMenu?.box;
+        const bp = box?.get_parent()?.get_parent();
+        const layer = bp?.get_parent();
+        if (!layer)
+            return;
+        const dark = this._dark();
+        const radius = box.get_theme_node().get_border_radius(St.Corner.TOPLEFT) || 20;
+        const holder = new St.Widget({name: 'dot-glass-live', reactive: false, clip_to_allocation: true});
+        holder.add_effect_with_name('round', new RoundMask(radius));
+        const blurL = new Clutter.Actor({clip_to_allocation: true});
+        blurL.add_effect_with_name('blur', new Shell.BlurEffect({mode: Shell.BlurMode.ACTOR, radius: 36, brightness: dark ? 0.72 : 1.0}));
+        const inner = new Clutter.Actor();
+        holder.add_child(blurL);
+        blurL.add_child(inner);
+        // a live copy of the window layer, piece by piece (the layer itself can't be copied)
+        const copy = src => {
+            const c = new Clutter.Clone({source: src});
+            c._dotSrc = src;
+            inner.add_child(c);
+        };
+        for (const a of global.window_group.get_children()) {
+            if (!a.visible)
+                continue;
+            if (a instanceof Meta.BackgroundGroup)
+                a.get_children().filter(b => b.visible).forEach(copy);
+            else
+                copy(a);
+        }
+        layer.insert_child_below(holder, bp);
+        holder.opacity = bp.opacity;
+        const sync = () => {
+            if (!holder.get_parent())
+                return;
+            const [x, y] = box.get_transformed_position();
+            const [w, h] = box.get_transformed_size();
+            const [lx, ly] = layer.get_transformed_position();
+            holder.set_position(Math.round(x - lx), Math.round(y - ly));
+            holder.set_size(Math.round(w), Math.round(h));
+            blurL.set_size(Math.round(w), Math.round(h));
+            inner.set_position(-Math.round(x), -Math.round(y));
+            for (const c of inner.get_children()) {
+                const s = c._dotSrc;
+                const p = s.get_parent();
+                const [px, py] = p && p !== global.window_group ? p.get_transformed_position() : [0, 0];
+                c.set_position(px + s.x, py + s.y);
+                c.set_size(s.width, s.height);
+            }
+            holder.opacity = bp.opacity;
+        };
+        sync();
+        // translucent tint over the blur: dark = smoky (lighter than the widgets), light = milky
+        this._liveOldStyle = box.style ?? null;
+        box.style = `${this._liveOldStyle ?? ''} background-image: none; background-color: ${dark ? 'rgba(22, 22, 26, 0.50)' : 'rgba(255, 255, 255, 0.52)'};`;
+        const ids = [
+            [box, box.connect('notify::allocation', sync)],
+            [bp, bp.connect('notify::opacity', sync)],
+            [bp, bp.connect('notify::translation-y', sync)],
+        ];
+        // follow the open animation, then settle
+        let n = 0;
+        const l = {holder, box, ids, tick: 0};
+        l.tick = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 16, () => {
+            sync();
+            if (++n < 40)
+                return GLib.SOURCE_CONTINUE;
+            l.tick = 0;
+            return GLib.SOURCE_REMOVE;
+        });
+        this._live = l;
+    }
+
+    _liveOff() {
+        const l = this._live;
+        if (!l)
+            return;
+        this._live = null;
+        if (l.tick)
+            GLib.source_remove(l.tick);
+        l.ids.forEach(([o, id]) => o.disconnect(id));
+        l.holder.destroy();
+        l.box.style = this._liveOldStyle;
+        this._liveOldStyle = null;
     }
 
     /* ---- app icons in black and white (dock + app grid), like tinted icons on a tablet ---- */
@@ -381,6 +512,7 @@ export class Glass {
     _off() {
         const was = this._on;
         this._on = false;
+        this._liveOff();
         this._detach();
         this._monoOff();
         this._unloadCss();
@@ -405,6 +537,7 @@ export class Glass {
         this._mons.forEach(m => m.cancel());
         if (this._qsOpenId)
             this._qsMenu.disconnect(this._qsOpenId);
+        this._liveOff();
         this._detach();
         this._unloadCss();
         // the widgets go back to solid cards when dot-ui is turned off

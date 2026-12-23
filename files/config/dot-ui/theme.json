@@ -1,10 +1,10 @@
 {
   "style": "glass",
-  "accent": "default",
+  "accent": "verdant",
   "lock": {
     "background": "desktop",
     "picture": "",
-    "blur": "strong",
+    "blur": "soft",
     "dim": "light",
     "widgets": [
       {
@@ -18,5 +18,14 @@
     ],
     "note": ""
   },
-  "colors": null
+  "colors": {
+    "bright": "#8CCB8C",
+    "deep": "#2E6234",
+    "on": "#06200B",
+    "fill": "#8CCB8C",
+    "fillDeep": "#2E6234",
+    "onFill": "#06200B",
+    "onFillDeep": "#FFFFFF",
+    "fillText": "#2E6234"
+  }
 }

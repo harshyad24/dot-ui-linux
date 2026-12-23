@@ -68,6 +68,16 @@
 .dn-pill:hover { background-color: rgba(255,255,255,0.18); }
 .dn-pill.dn-red { background-color: #D71921; }
 .dn-pill.dn-red:hover { background-color: #ef2b33; }
+/* phone calls (dot-ui Phone): answer is always green, hang up always red */
+.dn-callbtn { width: 34px; height: 34px; border-radius: 99px; color: #fff; background-color: rgba(255,255,255,0.12); }
+.dn-callbtn:hover { background-color: rgba(255,255,255,0.22); }
+.dn-callbtn-answer { background-color: #2fbf62; }
+.dn-callbtn-answer:hover { background-color: #3ad571; }
+.dn-callbtn-end { background-color: #e5322b; }
+.dn-callbtn-end:hover { background-color: #f4473f; }
+.dn-callbtn-mute.dn-on { background-color: #fff; color: #000; }
+.dn-call-ic StIcon { color: #5fd38a; }
+.dn-call-time { font-feature-settings: "tnum"; }
 .dn-link { color: rgba(255,255,255,0.55); font-size: 8.5pt; padding: 2px 4px; }
 .dn-link:hover { color: #fff; }
 .dn-seg { color: rgba(255,255,255,0.6); border-radius: 99px; padding: 3px 10px; font-size: 8.5pt; font-weight: 600; }

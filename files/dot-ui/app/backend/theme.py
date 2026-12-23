@@ -41,6 +41,8 @@ PALETTE = {
     'sand':      ('Sand', '#D9CAAA', '#7A6642', '#1E170A'),
     'forge':     ('Forge', '#FF6A55', '#A8141F', '#2A0503'),
     'crimsongold': ('Crimson Gold', '#F4C542', '#7A560C', '#2A1A02'),
+    'crimsoncobalt': ('Crimson Cobalt', '#5AA9FF', '#1D5BB5', '#03142B'),
+    'citrinecobalt': ('Citrine Cobalt', '#7FB2FF', '#2449A8', '#06122E'),
     'verdant':   ('Verdant', '#8CCB8C', '#2E6234', '#06200B'),
 }
 
@@ -67,10 +69,13 @@ DEFAULTS = {
 }
 CHOICES = {'blur': ('off', 'soft', 'strong'), 'dim': ('light', 'medium', 'dark'), 'background': ('desktop', 'picture')}
 # two-tone colours: text in the shade above, fills (active toggles, bars, today, play button) in
-# their own colour: (fill on dark surfaces, fill on light surfaces, text on both fills).
+# their own colour: (fill on dark surfaces, fill on light surfaces, text on both fills[, fill colour as text on light]).
 # Crimson Gold: gold text with hot red fills; a deeper red in light mode.
+# Crimson Cobalt: blue text with hot red fills. Citrine Cobalt: blue text with yellow fills (dark text on yellow).
 FILLS = {
     'crimsongold': ('#E3241B', '#B0121B', '#FFFFFF'),
+    'crimsoncobalt': ('#E3241B', '#B0121B', '#FFFFFF'),
+    'citrinecobalt': ('#FFD60A', '#F2C400', '#1A1400', '#8A6A00'),
 }
 
 IMAGE_EXT = {'.jpg', '.jpeg', '.png', '.webp'}
@@ -107,7 +112,9 @@ def _colors(acc):
         return None
     f = FILLS.get(acc, (p[1], p[2], None))
     return {'bright': p[1], 'deep': p[2], 'on': p[3], 'fill': f[0], 'fillDeep': f[1],
-            'onFill': f[2] or p[3], 'onFillDeep': f[2] or '#FFFFFF'}
+            'onFill': f[2] or p[3], 'onFillDeep': f[2] or '#FFFFFF',
+            # the fill colour as text on light surfaces (optional 4th value; pale fills need it)
+            'fillText': f[3] if len(f) > 3 else f[1]}
 
 
 def _write(c):
