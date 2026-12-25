@@ -34,51 +34,74 @@ ARGS = ['-hf', 'ggml-org/gpt-oss-20b-GGUF', '--offline', '--no-repack', '--no-wa
         '-ctk', 'q8_0', '-ctv', 'q8_0', '-np', '1', '--no-webui', '-t', os.environ.get('GHOST_THREADS', '5'),
         '--chat-template-kwargs', '{"reasoning_effort": "low"}',
         '--host', '127.0.0.1', '--port', str(PORT)]
-# Models Lumi can switch between (one at a time: each needs the whole GPU; kept to what fits 6 GB VRAM / 14 GB RAM). GPT-OSS is the default; the
-# Qwen3-VL ones also see pictures the user hands Lumi (never the screen). Only models whose files exist are offered.
-VL_DIR = os.path.expanduser('~/models/vl')
-_COMMON = ['-fa', 'on', '--jinja', '-ctk', 'q8_0', '-ctv', 'q8_0', '-np', '1', '--no-webui',
-           '-t', os.environ.get('GHOST_THREADS', '5'), '--host', '127.0.0.1', '--port', str(PORT)]
-MODELS = {
-    'gpt-oss': ('GPT-OSS 20B', ARGS, None),
-    'qwen3vl-8b': ('Qwen3-VL 8B · sees pictures',
-                   ['-m', os.path.join(VL_DIR, 'Qwen3-VL-8B-Instruct-Q6_K.gguf'), '--mmproj', os.path.join(VL_DIR, 'mmproj-8B-F16.gguf'),
-                    '-c', '8192'] + _COMMON, 'Qwen3-VL-8B-Instruct-Q6_K.gguf'),
-}
-CURRENT = 'gpt-oss'
+# Models: whatever is on this computer (models.py scans the model folders and reads each file's header). The user picks
+# one per job in dot-ui › Lumi › Models (~/.config/dot-ui/models.json); a job left empty gets the best fit. One model
+# runs at a time (each one wants the whole graphics card). ARGS above stays as the fallback when nothing is found.
+import models as MD
 
-def _ready(k):
-    f = MODELS[k][2]
-    if not f:
-        return True
-    mm = MODELS[k][1][MODELS[k][1].index('--mmproj') + 1]
-    # the picture file (mmproj) is fetched after the model, and a file still downloading keeps changing
+def _pick(job):
     try:
-        return time.time() - os.path.getmtime(mm) > 90
-    except OSError:
-        return False
+        return MD.chosen(job)
+    except Exception as e:
+        print(f'model scan failed: {e}', file=sys.stderr, flush=True)
+        return None
+
+def _args_for(m):
+    return MD.llama_args(m, PORT) if m else ARGS
+
+_m = _pick('chat')
+CURRENT = _m['id'] if _m else 'gpt-oss'
+ARGS = _args_for(_m)
+OLD_KEYS = {'gpt-oss': 'chat', 'qwen3vl-8b': 'design'}          # names the panel used before models.py
+
+def _model(k):
+    if k in OLD_KEYS:
+        return _pick(OLD_KEYS[k])
+    return next((m for m in MD.models() if m['id'] == k), None)
 
 def brains():
-    return [[k, v[0]] for k, v in MODELS.items() if _ready(k)]
+    """[id, label] of every text or vision model that can load here."""
+    out = []
+    for m in MD.models():
+        if m['kind'] in ('text', 'vision') and m.get('fit') != 'too-big':
+            out.append([m['id'], m['name'] + (' · sees pictures' if m['kind'] == 'vision' else '')])
+    return out or [['gpt-oss', 'GPT-OSS 20B']]
+
+def current_model():
+    return _model(CURRENT)
 
 def sees_pictures():
-    return CURRENT != 'gpt-oss'
+    m = current_model()
+    return bool(m and m['kind'] == 'vision')
+
+def job_model(job):
+    return _pick(job)
 
 def switch_brain(k):
-    """Stop the running model and start another. Returns None, or why it could not."""
+    """Stop the running model and start another (an id from brains(), or a job: chat/write/design). None, or why not."""
     global ARGS, CURRENT
-    if k not in MODELS or not _ready(k):
-        return 'That model is not on this computer yet.'
-    if k == CURRENT and healthy():
+    m = _pick(k) if k in MD.JOBS else _model(k)
+    if not m or m['kind'] not in ('text', 'vision'):
+        return 'That model is not on this computer.'
+    if m['id'] == CURRENT and healthy():
         return None
-    old = CURRENT
+    old, old_args = CURRENT, ARGS
     stop_llama()
-    ARGS, CURRENT = MODELS[k][1], k
+    ARGS, CURRENT = _args_for(m), m['id']
     if start_llama():
         return None
-    ARGS, CURRENT = MODELS[old][1], old              # back to the one that worked
+    ARGS, CURRENT = old_args, old                      # back to the one that worked
     start_llama()
-    return f'{MODELS[k][0]} did not start (see ghost-llama.log); back on {MODELS[old][0]}.'
+    return f'{m["name"]} did not start (see ghost-llama.log); back on the previous model.'
+
+def ensure_job(job):
+    """The model for this job is the one running (switches if not). None, or why not."""
+    m = _pick(job)
+    if not m:
+        return f'No model for {MD.JOBS[job][0].lower()} is on this computer (dot-ui › Lumi › Models).'
+    if m['id'] == CURRENT and healthy():
+        return None
+    return switch_brain(m['id'])
 
 # The brain: GPT-OSS 20B, text only, with the fixed desktop tools below. (The screen-reading agent was removed.)
 BRAIN = 'chat'
@@ -495,7 +518,16 @@ def load():
     t0 = time.time()
     voice_box = {}
     vt = None
-    use_new = VOICE and os.path.exists(VENV_PY) and os.environ.get('GHOST_STT') != 'whisper'
+    global ARGS, CURRENT, W_MODELS
+    m = _pick('chat')                                  # F5 always wakes the chat model the user chose
+    if m and m['id'] != CURRENT:
+        ARGS, CURRENT = _args_for(m), m['id']
+    v = _pick('voice') or {}
+    if v.get('id', '').startswith('parakeet-'):
+        os.environ['GHOST_ASR'] = f'nemo-parakeet-tdt-0.6b-{v["id"].split("-")[1]}'
+    elif v.get('id', '').startswith('whisper:'):
+        W_MODELS = [v['path']] + W_MODELS
+    use_new = VOICE and os.path.exists(VENV_PY) and os.environ.get('GHOST_STT') != 'whisper' and not v.get('id', '').startswith('whisper:')
     ready = threading.Event()
     if use_new:
         start_voice()
@@ -534,7 +566,7 @@ def load():
 def prime():
     """Pre-process the fixed start of every chat (system message + tools) while the user is still typing, so the first
     answer only has to read the question. A one-token request; the prompt cache keeps the result."""
-    if CURRENT != 'gpt-oss':
+    if CURRENT != (_pick('chat') or {}).get('id', CURRENT):
         return
     try:
         t = time.time()

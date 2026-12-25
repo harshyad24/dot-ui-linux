@@ -11,7 +11,13 @@ const owner = {};                         // request id -> doc key
 const key = () => `${S.app}:${S.doc}`;
 const D = (k = key()) => (S.docs[k] ??= {app: S.app, doc: S.doc, items: [], history: [], busy: null, status: '', studio: null, task: 'chat'});
 const picReq = {};                       // request id -> Pictures card
-const TASKS = [['chat', 'CHAT', 'GPT-OSS'], ['design', 'DESIGN', 'QWEN3-VL'], ['pictures', 'PICTURES', 'FLUX']];
+const TASKS = [['chat', 'CHAT', 'write'], ['design', 'DESIGN', 'design'], ['pictures', 'PICTURES', 'image']];
+const ROLE_FALLBACK = {write: 'GPT-OSS', chat: 'GPT-OSS', design: 'Qwen3-VL', image: 'FLUX'};
+function rn(job) {                        // the model doing a job, as chosen in dot-ui › Lumi › Models (short name)
+  const r = (S.roles || {})[job];
+  const n = r && r.name ? r.name : ROLE_FALLBACK[job] || 'the model';
+  return n.replace(/[-_ ]?(Q\d\w*|MXFP4|F16|BF16)$/i, '').replace(/\s+\d+x[\d.]+B$/, '');
+}
 const PIC_SHAPES = [['16:9', 'WIDE'], ['4:3', '4:3'], ['1:1', 'SQUARE']];
 
 const SUGG = {
@@ -21,7 +27,7 @@ const SUGG = {
            ['Write an article', 'about a topic you name']],
   impress: [['Make a presentation', 'about a topic, with pictures'], ['Pitch deck', 'for a new product'],
             ['Lesson slides', 'for a class']],
-  design: ['Design this document', 'style, sizes, pictures · Qwen3-VL'],
+  design: ['Design this document', 'style, sizes, pictures · vision model'],
 };
 const TOOLS = [['expand', 'Expand'], ['improve', 'Improve'], ['shorter', 'Shorter'], ['grammar', 'Grammar']];
 const TONES = ['Formal', 'Friendly', 'Confident', 'Simple', 'Persuasive'];
@@ -50,7 +56,7 @@ window.lumiIn = m => {
     S.model = m.state;
     const bar = $('#model');
     bar.classList.toggle('hidden', !(m.state === 'loading' || m.state === 'sleeping' || m.state === 'paused'));
-    bar.querySelector('span').textContent = m.text || (m.state === 'loading' ? 'Waking GPT-OSS…' : '');
+    bar.querySelector('span').textContent = m.text || (m.state === 'loading' ? `Waking ${rn('write')}…` : '');
     bar.querySelector('i').style.width = `${Math.round((m.progress ?? 0) * 100)}%`;
   } else if (m.type === 'lumi') {
     onEvent(m.ev);
@@ -95,7 +101,7 @@ function ask(text) {
     const it = {t: 'pics', prompt: text, n: d.picN || 1, aspect: d.picAspect || (S.app === 'impress' ? '16:9' : '4:3'), pics: {}, order: []};
     d.items.push(it);
     picReq[request('pictures', {app: S.app, doc: S.doc, prompt: text, n: it.n, aspect: it.aspect, key: 'q'},
-      'Making the picture with FLUX…')] = it;
+      `Making the picture with ${rn('image')}…`)] = it;
     return;
   }
   if (S.app !== 'calc' && d.task === 'design') {              // Qwen3-VL alone: the words describe the look
@@ -105,7 +111,7 @@ function ask(text) {
     it.ds.custom = text;
     it.ds.res = null;
     dsReq[request('design', {app: S.app, doc: d.doc || S.doc, style: 'custom', custom: text, dmode: it.ds.mode, passes: it.ds.passes},
-      'Designing with Qwen3-VL…')] = it.ds;
+      `Designing with ${rn('design')}…`)] = it.ds;
     return;
   }
   d.items.push({t: 'user', text});
@@ -148,7 +154,7 @@ function onEvent(ev) {
       d.items.push({t: 'lumi', text: `Revised the draft (version ${st.rev}, ${n} ${st.app === 'impress' ? 'slides' : 'sections'}). Nothing in the document changed yet.`});
       d.items.push({t: 'studio'});
     } else {
-      d.studio = {app: ev.app, step: 1, draft: ev.draft, plan: [], pics: {}, theme: 'monochrome',
+      d.studio = {app: ev.app, step: 1, draft: ev.draft, plan: [], pics: {}, theme: '',
         exp: {pdf: false, native: false}, done: null, rev: 1};
       d.items.push({t: 'studio'});
     }
@@ -206,7 +212,7 @@ function onEvent(ev) {
     else if (st)
       st.making = false;
     if (ev.model === false)
-      d.items.push({t: 'err', text: 'GPT-OSS did not wake again. Press F5 twice to restart it.'});
+      d.items.push({t: 'err', text: `${rn('write')} did not wake again. Press F5 twice to restart it.`});
     break;
   case 'proposal':
     d.items.push({t: 'proposal', ops: ev.ops, text: ev.text, state: 'open'});
@@ -240,6 +246,48 @@ function onEvent(ev) {
         st.assembled = true;
     }
     break;
+  case 'theme_brief': {
+    const t = thReq[ev.id];
+    if (t)
+      t.brief = ev.brief;
+    break;
+  }
+  case 'theme_page': {
+    const t = thReq[ev.id];
+    if (t) {
+      const p = t.pages[ev.page] ??= {};
+      Object.assign(p, {state: ev.state, err: ev.text, stamp: Date.now()});
+      if (ev.state === 'ready')
+        p.path = ev.path;
+    }
+    break;
+  }
+  case 'theme_kit': {
+    const t = thReq[ev.id];
+    if (t) {
+      t.making = false;
+      if (ev.kit) {
+        t.kit = ev.kit;
+        t.pick = ev.kit.slug;
+        t.err = '';
+        if (t.saved)
+          t.saved = [ev.kit, ...t.saved.filter(x => x.slug !== ev.kit.slug)];
+        const ds = t.ref ? dsOf(t.ref) : null;
+        if (ds) {
+          ds.kit = {slug: ev.kit.slug, name: ev.kit.name};
+          ds.style = 'kit:' + ev.kit.slug;
+        }
+      } else
+        t.err = ev.stopped ? 'Stopped before a page was drawn.' : `${rn('image')} could not draw the pages. Try again.`;
+    }
+    break;
+  }
+  case 'theme_saved': {
+    const t = thReq[ev.id];
+    if (t)
+      t.saved = ev.list;
+    break;
+  }
   case 'designed': {
     const ds = dsReq[ev.id];
     if (ds) {
@@ -269,8 +317,10 @@ function onEvent(ev) {
   case 'brains':
     S.brains = ev.list || S.brains;
     S.brain = ev.current || S.brain;
+    S.roles = ev.roles || S.roles;
     localStorage.setItem('lumi.brain', S.brain);
     paintOpts();
+    render();
     break;
   case 'error':
     d.items.push({t: 'err', text: ev.text});
@@ -335,7 +385,7 @@ function render() {
   $('#ask .opts').classList.toggle('hidden', S.app !== 'calc' && d.task !== 'chat');   // answer mode + model: chat only
   if (S.app !== 'calc') {
     let th2 = '<span class="seg">' + TASKS.map(([k, n, m]) =>
-      `<button class="${d.task === k ? 'on' : ''}" data-a="task" data-v="${k}" ${d.busy ? 'disabled' : ''}>${n}<small>${m}</small></button>`).join('') + '</span>';
+      `<button class="${d.task === k ? 'on' : ''}" data-a="task" data-v="${k}" ${d.busy ? 'disabled' : ''}>${n}<small>${esc(rn(m).toUpperCase())}</small></button>`).join('') + '</span>';
     if (d.task === 'pictures')
       th2 += '<div class="sub"><span class="k">HOW MANY</span><span class="seg">' + [1, 2, 3].map(n =>
         `<button class="${(d.picN || 1) === n ? 'on' : ''}" data-a="picn" data-v="${n}">${n}</button>`).join('') + '</span>' +
@@ -346,8 +396,8 @@ function render() {
   $('#input').placeholder = S.app === 'calc' || d.task === 'chat' ? `Ask Lumi in ${APPNAME[S.app] || 'LibreOffice'}…`
     : d.task === 'design' ? 'Describe a look (optional), e.g. warm café colours · or pick a style in the card'
     : 'Describe the picture, e.g. a cosy café counter at sunrise, editorial photo';
-  $('#brainname').textContent = S.app === 'calc' || d.task === 'chat' ? (S.brains.find(([k]) => k === S.brain) || [0, 'GPT-OSS'])[1].split(' · ')[0]
-    : d.task === 'design' ? 'Qwen3-VL 8B' : 'FLUX';
+  $('#brainname').textContent = S.app === 'calc' || d.task === 'chat' ? rn('write')
+    : d.task === 'design' ? rn('design') : rn('image');
   if (keepScroll)
     th.scrollTop = th.scrollHeight;
   const send = $('#send');
@@ -558,15 +608,19 @@ function rewriteCard(it, i) {
 }
 
 /* ----- Writer/Impress studio: 01 Content → 02 Visual planning → 03 Pictures → 04 Final review ----- */
-const NAMES = ['Content', 'Visual planning', 'Pictures', 'Build & design', 'Export'];
+const NAMES = ['Content', 'Theme', 'Visual planning', 'Pictures', 'Build & design', 'Export'];
+const ORDER = [1, 1.5, 2, 3, 4, 5];                // step numbers inside: the theme step sits between text and pictures
+const PAGES = [['title', 'Title page'], ['section', 'Intro / section'], ['content', 'Content'], ['compare', 'Comparison'], ['closing', 'Closing']];
+const thReq = {};                                   // request id -> theme state (studio step 2 or a design card)
+const newTh = () => ({mode: 'new', wish: '', making: false, pages: {}, kit: null, saved: null, pick: '', err: ''});
 function studioCard(st, d) {
   const imp = st.app === 'impress';
   const parts = imp ? st.draft.slides : st.draft.sections;
   let h = '<div class="card studio"><div class="stepper">' + NAMES.map((n, i) =>
-    `<div class="${i + 1 === st.step ? 'on' : ''} ${i + 1 < st.step ? 'done' : ''}"><b>0${i + 1}</b>${n}</div>`).join('') + '</div>';
+    `<div class="${ORDER[i] === st.step ? 'on' : ''} ${ORDER[i] < st.step ? 'done' : ''}"><b>0${i + 1}</b>${n}</div>`).join('') + '</div>';
   const busy = !!d.busy;
   if (st.step === 1) {
-    h += `<span class="tag">01 · TEXT · GPT-OSS</span><h2>Let's build your content.</h2><p class="sub">Review and edit everything before visual planning begins.</p>`;
+    h += `<span class="tag">01 · TEXT · ${esc(rn('write').toUpperCase())}</span><h2>Let's build your content.</h2><p class="sub">Review and edit everything before visual planning begins.</p>`;
     h += `<input class="t" data-e="title" value="${esc(st.draft.title)}">`;
     parts.forEach((p, i) => {
       h += `<div class="part"><div class="head"><span class="k">${imp ? 'SLIDE' : 'SECTION'} ${i + 1}</span><span class="sp"></span><button class="icon" style="width:24px;height:24px" data-a="rm-part" data-i="${i}" title="Remove"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>` +
@@ -588,9 +642,11 @@ function studioCard(st, d) {
     });
     h += `<div class="gate"><b>Approval gate${st.rev > 1 ? ` · version ${st.rev}` : ''}</b>Pictures are not planned until you approve this text. Select words in a box and use the tools, or type below to change the whole draft.</div>`;
     h += `<div class="row"><button class="btn" data-a="skip-pics" ${busy ? 'disabled' : ''}>No pictures</button><button class="btn main" data-a="approve-text" ${busy ? 'disabled' : ''}>Approve text &amp; continue →</button></div>`;
+  } else if (st.step === 1.5) {
+    h += themeBlock(st.th ??= newTh(), 'studio', busy, imp, true, st.noPics);
   } else if (st.step === 2) {
     const on = st.plan.filter(p => p.include);
-    h += `<span class="tag">02 · VISUAL PLANNING</span><h2>Plan the visuals.</h2><p class="sub">Lumi suggests where a picture adds value. Edit any prompt.</p>`;
+    h += `<span class="tag">03 · VISUAL PLANNING</span><h2>Plan the visuals.</h2><p class="sub">Lumi suggests where a picture adds value. Edit any prompt.</p>`;
     h += `<div class="gate ok"><b>Content approved</b>The approved text is the source for these pictures.</div>`;
     st.plan.forEach((p, i) => {
       h += `<div class="part ${p.include ? '' : 'off'}"><div class="head"><span class="k">${esc(p.title)} · ${imp ? 'Slide' : 'Section'} ${p.part}</span><span class="sp"></span>` +
@@ -605,8 +661,8 @@ function studioCard(st, d) {
     const items = st.plan.filter(p => p.include);
     const ready = items.filter(p => st.pics[p.key]?.state === 'ready');
     const used = ready.filter(p => st.pics[p.key].use);
-    h += `<span class="tag">03 · IMAGE ENGINE · FLUX</span><h2>${st.making ? 'Making your visuals…' : 'Your visuals are ready.'}</h2>` +
-      `<p class="sub">${st.making ? 'GPT-OSS is paused while the graphics card draws.' : 'Keep, drop or redo each picture. They are saved in Pictures › Lumi, apart from your files.'}</p>`;
+    h += `<span class="tag">04 · IMAGE ENGINE · ${esc(rn('image').toUpperCase())}</span><h2>${st.making ? 'Making your visuals…' : 'Your visuals are ready.'}</h2>` +
+      `<p class="sub">${st.making ? `${esc(rn('write'))} is paused while the graphics card draws.` : 'Keep, drop or redo each picture. They are saved in Pictures › Lumi, apart from your files.'}</p>`;
     h += `<div class="kv"><span>Approved requests</span><span>${items.length}</span><span>Pictures ready</span><span>${ready.length}</span><span>Selected</span><span>${used.length}</span></div>`;
     if (st.making) {
       const cur = items.find(p => st.pics[p.key]?.state === 'making');
@@ -631,7 +687,7 @@ function studioCard(st, d) {
   } else if (st.step === 4) {
     const nPics = st.plan.filter(p => p.include && st.pics[p.key]?.use && st.pics[p.key]?.path).length;
     if (!st.done?.ok) {
-      h += `<span class="tag">04 · DOCUMENT ENGINE</span><h2>Ready for assembly.</h2><p class="sub">The approved content and selected visuals go into the open ${imp ? 'presentation' : 'document'}. Then Lumi designs it.</p>`;
+      h += `<span class="tag">05 · DOCUMENT ENGINE</span><h2>Ready for assembly.</h2><p class="sub">The approved content and selected visuals go into the open ${imp ? 'presentation' : 'document'}. Then Lumi designs it.</p>`;
       h += `<div class="kv"><span>${imp ? 'Slides' : 'Sections'}</span><span>${parts.length}</span><span>Selected pictures</span><span>${nPics}</span>` +
         `<span>Into</span><span>${esc(d.doc || 'the open file')}</span></div>`;
       st.newDoc ??= !!st.assembled;
@@ -640,11 +696,11 @@ function studioCard(st, d) {
         h += `<div class="gate"><b>Already assembled once</b>Assembling into the same file adds a second copy below the first. Choose New document, or undo the first copy with Ctrl+Z.</div>`;
       if (st.done)
         h += `<div class="gate"><b>Stopped</b>${esc(st.done.text)}</div>`;
-      h += `<div class="row"><button class="btn" data-a="back" data-v="${st.plan.length ? 3 : 1}" ${busy ? 'disabled' : ''}>Back</button>` +
+      h += `<div class="row"><button class="btn" data-a="back" data-v="${st.plan.length ? 3 : 1.5}" ${busy ? 'disabled' : ''}>Back</button>` +
         `<button class="btn main" data-a="assemble" ${busy ? 'disabled' : ''}>Assemble ${imp ? 'presentation' : 'document'}</button></div>`;
     } else {
       h += `<div class="gate ok"><b>Assembled</b>${esc(st.done.text)}</div>`;
-      st.ds ??= newDs(st.app);
+      st.ds ??= Object.assign(newDs(st.app), st.kit ? {kit: st.kit, style: 'kit:' + st.kit.slug} : {});
       h += designBlock(st.ds, 'studio', busy, true);
     }
   } else {
@@ -653,9 +709,76 @@ function studioCard(st, d) {
   return h + '</div>';
 }
 
+/* ----- step 2 theme: GPT-OSS writes a brief, FLUX draws five pages (title, intro, content, comparison, closing) ----- */
+function swatches(c) {
+  return '<span class="sw">' + ['dark', 'accent', 'accent2', 'light'].filter(k => c?.[k]).map(k => `<i style="background:${c[k]}" title="${k} ${c[k]}"></i>`).join('') + '</span>';
+}
+function kitPages(t, ref, busy, live) {
+  const k = t.kit;
+  let h = '<div class="picgrid kit">';
+  for (const [key, label] of PAGES) {
+    const p = t.pages[key] || {}, kp = k?.pages?.[key];
+    const src = kp ? kp.preview : p.state === 'ready' ? p.path : '';
+    h += '<div class="one">' + (src ? `<img src="file://${encodeURI(src)}?${p.stamp || k?.made || ''}" data-a="open" data-v="${esc(kp?.path || p.path || src)}" style="aspect-ratio:16/9;object-fit:cover">`
+      : `<div class="img" style="aspect-ratio:16/9">${p.state === 'making' ? 'Drawing…' : p.state === 'failed' ? esc(p.err || 'Failed') : 'Waiting'}</div>`);
+    h += `<div class="row"><span class="more">${label}${kp ? ` · text ${kp.text.replace('_', ' ')}` : ''}</span><span class="sp"></span>` +
+      (k && !live ? `<button class="lnk" data-a="th-redo" data-th="${ref}" data-v="${key}" ${busy ? 'disabled' : ''}>Redraw</button>` : '') + '</div></div>';
+  }
+  return h + '</div>';
+}
+function themeBlock(t, ref, busy, imp, inStudio, noPics) {
+  let h = inStudio ? `<span class="tag">02 · THEME · ${esc(rn('write').toUpperCase())} + ${esc(rn('image').toUpperCase())}</span><h2>Pick the look.</h2>` +
+    `<p class="sub">${esc(rn('write'))} reads your approved text and writes a theme; ${esc(rn('image'))} draws five matching pages: title, intro, content, comparison and closing. Lumi measures where each picture is calm and puts the text there.</p>` : '';
+  h += '<span class="seg">' + [['new', 'New theme'], ['saved', 'Saved theme'], ...(inStudio ? [['builtin', 'Built-in style']] : [])].map(([k, n]) =>
+    `<button class="${t.mode === k ? 'on' : ''}" data-a="th-mode" data-th="${ref}" data-v="${k}" ${t.making ? 'disabled' : ''}>${n}</button>`).join('') + '</span>';
+  if (t.mode === 'new') {
+    if (t.making || (t.kit && t.pick === t.kit.slug)) {
+      if (t.brief || t.kit)
+        h += `<div class="kv"><span>Theme</span><span>${esc((t.kit || t.brief).name)}</span><span>Mood</span><span>${esc((t.kit || t.brief).mood || '')}</span>` +
+          `<span>Colours</span><span>${swatches((t.kit || t.brief).colors)}</span><span>Fonts</span><span>${esc(Object.values((t.kit || t.brief).fonts || {}).join(' / '))}</span></div>`;
+      if (t.making) {
+        const done = PAGES.filter(([k]) => ['ready', 'failed'].includes(t.pages[k]?.state)).length;
+        h += `<div class="prog"><i style="width:${Math.round(100 * (done + .5) / 5)}%"></i></div>` +
+          `<div class="row"><span class="more">${t.brief ? `${esc(rn('image'))} is drawing page ${Math.min(5, done + 1)} of 5 · ${esc(rn('write'))} is paused` : `${esc(rn('write'))} is writing the theme brief…`}</span><button class="btn" data-a="stop" style="flex:0 0 auto">Stop</button></div>`;
+      }
+      h += kitPages(t, ref, busy, t.making);
+      if (t.kit && !t.making)
+        h += `<div class="gate ok"><b>Saved for later</b>“${esc(t.kit.name)}” is kept with your themes; choose it under Saved theme next time instead of drawing again.</div>`;
+    } else {
+      h += `<div class="lbl">What should it feel like? (optional)</div><textarea class="f" data-e="thwish" data-th="${ref}" rows="2" placeholder="e.g. warm café, earthy greens, premium · or leave empty and Lumi decides from the text">${esc(t.wish)}</textarea>`;
+      h += `<div class="queue"><b>5</b>pages · about 7 min on the graphics card (${esc(rn('write'))} pauses meanwhile)</div>`;
+      if (t.err)
+        h += `<div class="gate"><b>No theme</b>${esc(t.err)}</div>`;
+      h += `<div class="row"><span class="sp"></span><button class="btn main" data-a="th-make" data-th="${ref}" ${busy ? 'disabled' : ''}>Make theme</button></div>`;
+    }
+  } else if (t.mode === 'saved') {
+    if (!t.saved)
+      h += '<p class="sub">Loading your saved themes…</p>';
+    else if (!t.saved.length)
+      h += '<p class="sub">No saved themes yet. Make one under New theme; it is kept here for the next document.</p>';
+    else
+      h += '<div class="picgrid kits">' + t.saved.map(k => `<div class="one ${t.pick === k.slug ? 'on' : ''}" data-a="th-pick" data-th="${ref}" data-v="${k.slug}">` +
+        `<img src="file://${encodeURI((k.pages.title || Object.values(k.pages)[0]).preview)}" style="aspect-ratio:16/9;object-fit:cover">` +
+        `<div class="row"><span class="more">${esc(k.name)}</span><span class="sp"></span>${swatches(k.colors)}</div></div>`).join('') + '</div>';
+    const k = (t.saved || []).find(x => x.slug === t.pick);
+    if (k) {
+      t.kit = k;
+      h += kitPages(t, ref, busy, false);
+    }
+  } else
+    h += `<p class="sub">No theme pictures: you choose one of the built-in styles (Business, Pitch, Sales, Marketing, IEEE…) in the design step.</p>`;
+  if (inStudio) {
+    const ok = t.mode === 'builtin' || (t.kit && t.pick === t.kit.slug);
+    h += `<div class="row"><button class="btn" data-a="back" data-v="1" ${busy ? 'disabled' : ''}>Edit content</button>` +
+      `<button class="btn main" data-a="th-use" ${busy || !ok ? 'disabled' : ''}>${t.mode === 'builtin' ? 'Continue' : 'Use this theme'} →</button></div>`;
+  }
+  return h;
+}
+
 /* ----- step 4 design (Qwen3-VL 8B) and step 5 export; also a card of their own ("Design this document") ----- */
-const STYLES = [['auto', 'Lumi picks'], ['corporate', 'Corporate'], ['minimal', 'Minimal'], ['modern', 'Modern'], ['academic', 'Academic'],
-  ['editorial', 'Editorial'], ['pitch', 'Pitch deck'], ['light', 'Light'], ['dark', 'Dark'], ['monochrome', 'Monochrome'], ['custom', 'Custom…']];
+const STYLES = [['auto', 'Lumi picks'], ['business', 'Business'], ['pitch', 'Pitch deck'], ['sales', 'Sales'], ['marketing', 'Marketing'],
+  ['research', 'Research (IEEE)'], ['corporate', 'Corporate classic'], ['modern', 'Modern'], ['academic', 'Academic'], ['editorial', 'Editorial'],
+  ['custom', 'Custom…']];
 const DMODES = [['auto', 'Automatic'], ['approve', 'Let me approve'], ['fix', 'Only fix problems']];
 const newDs = app => ({app, style: 'auto', custom: '', mode: 'auto', passes: 2, res: null, ticks: {}, exp: {native: true, pdf: false}, exported: null});
 const dsReq = {};                       // request id -> design state
@@ -665,13 +788,24 @@ function dsOf(ref) {
 }
 function designBlock(ds, ref, busy, inStudio) {
   const imp = ds.app === 'impress', kind = imp ? 'slides' : 'pages';
-  let h = `<span class="tag">04 · DESIGN · QWEN3-VL 8B</span>`;
+  let h = `<span class="tag">${inStudio ? '05' : '04'} · DESIGN · QWEN3-VL 8B</span>`;
   const r = ds.res;
   if (!r || r.undone) {
     h += `<h2>Design it.</h2><p class="sub">Lumi looks at the real ${kind}, applies a style and fixes what looks wrong: sizes, spacing, pictures, crowding. Words, numbers and pictures never change.</p>`;
     if (r?.undone)
       h += `<div class="gate ok"><b>Undone</b>The ${imp ? 'presentation' : 'document'} is back as it was before design.</div>`;
-    h += '<div class="lbl">Style</div><div class="chips">' + STYLES.map(([k, n]) =>
+    if (!inStudio) {                       // a saved theme kit (or a new one from this document) for a file Lumi did not make
+      ds.th ??= {...newTh(), mode: 'saved', ref};
+      if (!ds.th.saved && !ds.th.asked && !D().busy) {
+        ds.th.asked = true;
+        setTimeout(() => { thReq[request('theme_saved', {}, 'Loading saved themes…')] = ds.th; }, 0);
+      }
+      h += `<div class="lbl">Theme pictures (${esc(rn('image'))})</div>` + themeBlock(ds.th, ref, busy, imp, false);
+      if (ds.th.kit && ds.th.pick === ds.th.kit.slug && ds.th.mode !== 'builtin' && !ds.th.making)
+        ds.kit = {slug: ds.th.kit.slug, name: ds.th.kit.name};
+    }
+    const list = ds.kit ? [[`kit:${ds.kit.slug}`, `Your theme · ${ds.kit.name}`], ...STYLES] : STYLES;
+    h += '<div class="lbl">Style</div><div class="chips">' + list.map(([k, n]) =>
       `<button class="${ds.style === k ? 'on' : ''}" data-a="dstyle" data-v="${k}" data-ds="${ref}">${n}</button>`).join('') + '</div>';
     if (ds.style === 'custom')
       h += `<textarea class="f" data-e="dcustom" data-ds="${ref}" rows="2" placeholder="Describe the look, e.g. warm café colours, friendly serif headings">${esc(ds.custom)}</textarea>`;
@@ -679,7 +813,7 @@ function designBlock(ds, ref, busy, inStudio) {
       `<button class="${ds.mode === k ? 'on' : ''}" data-a="dmode" data-v="${k}" data-ds="${ref}">${n}</button>`).join('') + '</span>';
     h += '<div class="lbl">Checking passes</div><span class="seg">' + [1, 2, 3].map(n =>
       `<button class="${ds.passes === n ? 'on' : ''}" data-a="dpass" data-v="${n}" data-ds="${ref}">${n}</button>`).join('') + '</span>';
-    h += `<div class="gate"><b>One model for this step</b>Lumi switches to Qwen3-VL 8B (about a minute), which looks at every ${imp ? 'slide (about 10 s each)' : 'page (up to a minute each)'}, and switches back to GPT-OSS at the end. A copy from before is kept.</div>`;
+    h += `<div class="gate"><b>One model for this step</b>Lumi switches to ${esc(rn('design'))} (about a minute), which looks at every ${imp ? 'slide (about 10 s each)' : 'page (up to a minute each)'}, and switches back to ${esc(rn('write'))} at the end. A copy from before is kept.</div>`;
     h += `<div class="row">${inStudio ? `<button class="btn" data-a="to-export" ${busy ? 'disabled' : ''}>Skip design</button>` : ''}` +
       `<button class="btn main" data-a="design" data-ds="${ref}" ${busy || (ds.style === 'custom' && !ds.custom.trim()) ? 'disabled' : ''}>Design ${imp ? 'presentation' : 'document'}</button></div>`;
     return h;
@@ -710,7 +844,7 @@ function designBlock(ds, ref, busy, inStudio) {
   return h;
 }
 function exportBlock(ds, ref, busy, imp, inStudio) {
-  let h = `<span class="tag">05 · EXPORT</span><h2>Export.</h2><p class="sub">Copies go to Documents; a file is never replaced. The open ${imp ? 'presentation' : 'document'} stays as it is.</p>`;
+  let h = `<span class="tag">${inStudio ? '06' : '05'} · EXPORT</span><h2>Export.</h2><p class="sub">Copies go to Documents; a file is never replaced. The open ${imp ? 'presentation' : 'document'} stays as it is.</p>`;
   h += `<div class="lbl">Formats</div><div class="row" style="flex-wrap:wrap">` +
     `<span class="tick ${ds.exp.native ? 'on' : ''}" data-a="dexp" data-v="native" data-ds="${ref}"><i></i>${imp ? 'PowerPoint (.pptx)' : 'Word (.docx)'}</span>` +
     `<span class="tick ${ds.exp.pdf ? 'on' : ''}" data-a="dexp" data-v="pdf" data-ds="${ref}"><i></i>PDF</span></div>`;
@@ -731,7 +865,7 @@ function designItem(d) {                   // the design card not used yet (move
 }
 function picsCard(it, i, busy) {
   const imp = S.app === 'impress';
-  let h = `<div class="card studio"><span class="tag">PICTURES · FLUX</span><p class="sub">${esc(it.prompt)}</p><div class="picgrid">`;
+  let h = `<div class="card studio"><span class="tag">PICTURES · ${esc(rn('image').toUpperCase())}</span><p class="sub">${esc(it.prompt)}</p><div class="picgrid">`;
   const keys = it.order.length ? it.order : Array.from({length: it.n}, (_, k) => 'q' + k);
   for (const k of keys) {
     const p = it.pics[k] || {state: 'waiting'};
@@ -851,12 +985,57 @@ document.addEventListener('click', e => {
     st.newDoc = v === '1';
     break;
   case 'approve-text':
-    request('plan', {app: st.app, draft: st.draft}, 'Planning the pictures…');
-    break;
   case 'skip-pics':
-    st.plan = [];
-    st.step = 4;
+    st.noPics = b.dataset.a === 'skip-pics';
+    st.step = 1.5;
+    st.th ??= newTh();
+    if (!st.th.saved)
+      thReq[request('theme_saved', {}, 'Loading saved themes…')] = st.th;
     break;
+  case 'th-mode': {
+    const t = b.dataset.th === 'studio' ? st.th : dsOf(b.dataset.th)?.th;
+    t.mode = v;
+    if (v === 'saved' && !t.saved)
+      thReq[request('theme_saved', {}, 'Loading saved themes…')] = t;
+    break;
+  }
+  case 'th-pick': {
+    const t = b.dataset.th === 'studio' ? st.th : dsOf(b.dataset.th)?.th;
+    t.pick = v;
+    t.kit = (t.saved || []).find(x => x.slug === v) || null;
+    const ds = b.dataset.th === 'studio' ? null : dsOf(b.dataset.th);
+    if (ds && t.kit) {
+      ds.kit = {slug: t.kit.slug, name: t.kit.name};
+      ds.style = 'kit:' + t.kit.slug;
+    }
+    break;
+  }
+  case 'th-make': {
+    const studio = b.dataset.th === 'studio';
+    const t = studio ? st.th : dsOf(b.dataset.th)?.th;
+    Object.assign(t, {making: true, pages: {}, kit: null, brief: null, err: '', pick: ''});
+    thReq[request('theme_make', studio ? {app: st.app, draft: st.draft, wish: t.wish}
+      : {app: dsOf(b.dataset.th).app, doc: d.doc || S.doc, wish: t.wish}, 'Making the theme…')] = t;
+    break;
+  }
+  case 'th-redo': {
+    const t = b.dataset.th === 'studio' ? st.th : dsOf(b.dataset.th)?.th;
+    t.making = true;
+    t.pages = {};
+    thReq[request('theme_remake', {kit: t.kit.slug, page: v}, 'Redrawing one page…')] = t;
+    break;
+  }
+  case 'th-use': {
+    const t = st.th;
+    st.kit = t.mode !== 'builtin' && t.kit ? {slug: t.kit.slug, name: t.kit.name} : null;
+    st.ds = null;
+    if (st.noPics) {
+      st.plan = [];
+      st.step = 4;
+    } else
+      request('plan', {app: st.app, draft: st.draft, kit: st.kit?.slug || ''}, 'Planning the pictures…');
+    break;
+  }
   case 'inc':
     st.plan[i].include = !st.plan[i].include;
     break;
@@ -907,7 +1086,7 @@ document.addEventListener('click', e => {
     it.made = false;
     const k = 'm' + it.order.length;
     picReq[request('pictures', {app: S.app, doc: S.doc, prompt: it.prompt, n: 1, aspect: it.aspect, key: k},
-      'Making another picture with FLUX…')] = it;
+      `Making another picture with ${rn('image')}…`)] = it;
     break;
   }
   case 'dstyle':
@@ -931,7 +1110,7 @@ document.addEventListener('click', e => {
     const ds = dsOf(b.dataset.ds);
     ds.res = null;
     dsReq[request('design', {app: ds.app, doc: d.doc || S.doc, style: ds.style, custom: ds.custom, dmode: ds.mode, passes: ds.passes},
-      'Designing with Qwen3-VL…')] = ds;
+      `Designing with ${rn('design')}…`)] = ds;
     break;
   }
   case 'dundo': {
@@ -973,7 +1152,7 @@ document.addEventListener('click', e => {
         pics[String(p.part)] = st.pics[p.key].path;
     const ext = st.app === 'impress' ? 'pptx' : 'docx';
     st.ds = null;                          // a new assembly starts a new design
-    request('assemble', {app: st.app, doc: d.doc, new_doc: !!st.newDoc, draft: st.draft, pics, theme: '', export: []}, 'Assembling…');
+    request('assemble', {app: st.app, doc: d.doc, new_doc: !!st.newDoc, draft: st.draft, pics, theme: st.kit ? 'kit:' + st.kit.slug : '', export: []}, 'Assembling…');
     break;
   }
   }
@@ -982,6 +1161,12 @@ document.addEventListener('click', e => {
 
 document.addEventListener('input', e => {
   const el = e.target, st = D().studio;
+  if (el.dataset.e === 'thwish') {
+    const t = el.dataset.th === 'studio' ? st?.th : dsOf(el.dataset.th)?.th;
+    if (t)
+      t.wish = el.value;
+    return;
+  }
   if (el.dataset.e === 'dcustom') {
     const ds = dsOf(el.dataset.ds);
     if (ds)
@@ -1047,7 +1232,7 @@ function paintOpts() {
   const sel = $('#brain');
   sel.innerHTML = S.brains.map(([k, n]) => `<option value="${esc(k)}"${k === S.brain ? ' selected' : ''}>${esc(n)}</option>`).join('');
   sel.classList.toggle('hidden', S.brains.length < 2);
-  $('#brainname').textContent = (S.brains.find(([k]) => k === S.brain) || [0, 'GPT-OSS'])[1].split(' · ')[0];
+  $('#brainname').textContent = rn('write');
 }
 function askBrains() {                    // which models are on this computer, and which one is running
   const id = `br${Date.now().toString(36)}${++nid}`;

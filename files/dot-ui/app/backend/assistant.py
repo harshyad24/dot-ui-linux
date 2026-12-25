@@ -41,9 +41,24 @@ def _up(url):
         return False
 
 
+def device():
+    """'laptop', 'desktop' or 'computer' (unsure), from the firmware's chassis type, then a battery."""
+    try:
+        t = int(open('/sys/class/dmi/id/chassis_type').read().strip())
+        if t in (8, 9, 10, 11, 14, 30, 31, 32):
+            return 'laptop'
+        if t in (3, 4, 5, 6, 7, 13, 15, 16, 24, 35, 36):
+            return 'desktop'
+    except (OSError, ValueError):
+        pass
+    import glob
+    return 'laptop' if glob.glob('/sys/class/power_supply/BAT*') else 'computer'
+
+
 def ghost_state(**_):
     w = HOME / 'whisper.cpp'
     return {
+        'device': device(),
         'settings': _read(GHOST, GHOST_DEF),
         'awake': _up('http://127.0.0.1:8090/health'),
         'model': (HOME / 'llama.cpp/build/bin/llama-server').exists(),
@@ -88,7 +103,7 @@ def ghost_set(key, value, **_):
 def qs_state(**_):
     c = _read(QS, {'receive': False})
     running = subprocess.run(['pgrep', '-f', 'share/qs_daemon.py'], capture_output=True).returncode == 0
-    return {'receive': bool(c.get('receive')), 'running': running, 'name': socket.gethostname(),
+    return {'device': device(), 'receive': bool(c.get('receive')), 'running': running, 'name': socket.gethostname(),
             'downloads': str(Path(subprocess.run(['xdg-user-dir', 'DOWNLOAD'], capture_output=True, text=True).stdout.strip() or HOME / 'Downloads'))}
 
 
@@ -109,7 +124,64 @@ def qs_downloads(**_):
     return True
 
 
+# ------------------------------------------------------------------ models: any model, one per job (ghost/models.py)
+def _md():
+    g = str(HOME / 'dot-ui/ghost')
+    if g not in sys.path:
+        sys.path.insert(0, g)
+    import models
+    return models
+
+
+def models_state(fresh=False, **_):
+    md = _md()
+    ms = md.models(fresh=bool(fresh))
+    c = md.load()
+    warn = md.warnings(c)
+    vram, ram = md._gpu()
+    jobs = {}
+    for job, (title, desc, kinds) in md.JOBS.items():
+        cur = md.chosen(job)
+        jobs[job] = {'title': title, 'desc': desc, 'kinds': list(kinds), 'chosen': c.get(job) or '', 'auto': not c.get(job),
+                     'using': cur['id'] if cur else '', 'using_name': cur['name'] if cur else '', 'warning': warn.get(job, ''),
+                     'effort': md.efforts(cur) if cur and cur['kind'] in ('text', 'vision') else ''}
+    slim = [{k: m.get(k) for k in ('id', 'kind', 'name', 'quant', 'size_mb', 'fit', 'why', 'arch', 'moe', 'thinks', 'edits', 'complete', 'path', 'mmproj')}
+            for m in ms]
+    return {'models': slim, 'jobs': jobs, 'vram_mb': vram, 'ram_mb': ram, 'folders': [d for d in md.DIRS if os.path.isdir(d)] + list(c.get('folders') or []),
+            'awake': _up('http://127.0.0.1:8090/health')}
+
+
+def models_set(job, model='', **_):
+    """Pick the model for a job ('' = let Lumi choose). Picture and voice jobs only take their own kind; design takes a
+    text model only with a warning (it cannot see pages)."""
+    md = _md()
+    if job not in md.JOBS:
+        raise ValueError(f'unknown job {job}')
+    c = md.load()
+    if model:
+        m = next((x for x in md.models(fresh=True) if x['id'] == model), None)
+        if not m:
+            raise ValueError('That model is no longer on this computer.')
+        kinds = md.JOBS[job][2]
+        if m['kind'] not in kinds and not (job == 'design' and m['kind'] == 'text'):
+            raise ValueError({'image': 'Only picture models (FLUX, Stable Diffusion) can make pictures.',
+                              'voice': 'Only speech models can turn speech into text.'}.get(job, f'{m["name"]} cannot do this job.'))
+        c[job] = model
+    else:
+        c.pop(job, None)
+    md.save(c)
+    return models_state()
+
+
+def models_open(**_):
+    d = HOME / 'models'
+    d.mkdir(exist_ok=True)
+    subprocess.Popen(['xdg-open', str(d)], start_new_session=True)
+    return True
+
+
 API = {
+    'models.state': models_state, 'models.set': models_set, 'models.open': models_open,
     'ghost.state': ghost_state, 'ghost.set': ghost_set, 'ghost.lo': ghost_lo,
     'qs.state': qs_state, 'qs.set': qs_set, 'qs.send': qs_send, 'qs.downloads': qs_downloads,
 }

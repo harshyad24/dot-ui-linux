@@ -6,7 +6,7 @@ Ctrl+Z undoes it. If LibreOffice runs without the connection, one `soffice --acc
 (a local pipe, only this user can reach it). Saving: a new file never replaces one that exists; saving a file
 onto itself keeps a backup first. Nothing is ever deleted.
 """
-import builtins, os, re, subprocess, sys, time
+import builtins, os, re, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(1, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # ghost/: kb (the LibreOffice reference)
 from mcplite import Server, ToolError
@@ -2182,31 +2182,21 @@ def impress_insert_image(path, slide=0, doc=''):
     return f'Picture added to slide {n}. Ctrl+Z undoes it.'
 
 
-THEMES = {'light': (0xFFFFFF, 0x111111, 0x3A3A3A), 'dark': (0x111111, 0xFFFFFF, 0xCFCFCF),
-          'monochrome': (0xF2F2F2, 0x000000, 0x4A4A4A)}
-
-
-@srv.tool('Colour every slide of an Impress presentation: theme = light, dark or monochrome.',
-          {'theme': {'type': 'string', 'enum': list(THEMES)}, 'doc': DOC}, ['theme'])
+@srv.tool('Style every slide of an Impress presentation with one of Lumi\'s designs: business, pitch, sales, marketing, '
+          'corporate, modern, academic or editorial (colours, fonts, title slide, decorations). Ctrl+Z undoes it.',
+          {'theme': {'type': 'string', 'enum': ['business', 'pitch', 'sales', 'marketing', 'corporate', 'modern', 'academic', 'editorial']},
+           'doc': DOC}, ['theme'])
 def impress_theme(theme, doc=''):
     d = _doc(doc, 'Impress')
-    bg, title, text = THEMES.get((theme or 'light').lower(), THEMES['light'])
-    from com.sun.star.drawing.FillStyle import SOLID
-    for i in range(d.DrawPages.Count):
-        page = d.DrawPages.getByIndex(i)
-        b = d.createInstance('com.sun.star.drawing.Background')
-        b.FillStyle = SOLID
-        b.FillColor = bg
-        page.Background = b
-        for j in range(page.Count):
-            sh = page.getByIndex(j)
-            if hasattr(sh, 'String') and 'Graphic' not in sh.ShapeType:
-                try:
-                    sh.CharColor = title if 'TitleText' in sh.ShapeType else text
-                except Exception:
-                    pass
-    return f'{theme.title()} theme on {d.DrawPages.Count} slides.'
-
+    import json as _js
+    presets = _js.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'design_themes.json')))['presets']
+    key = (theme or 'business').lower()
+    key = {'light': 'corporate', 'dark': 'pitch', 'monochrome': 'business'}.get(key, key)   # older names
+    th = dict(presets.get(key) or presets['business'], key=key)
+    r = _js.loads(srv._tools['design_apply'][0](ops=[{'op': 'theme', 'theme': th, 'group': 'impress-theme'}], doc=doc))
+    if not r or not r[0]['ok']:
+        raise ToolError('The design could not be applied: ' + (r[0]['text'] if r else 'unknown error'))
+    return f'{th["label"]} design on {d.DrawPages.Count} slides. Ctrl+Z undoes it.'
 
 
 # ----- Writer: the selection, tables -----
@@ -2330,7 +2320,22 @@ def office_save(path='', copy=False, doc=''):
 
 # ----- Lumi's design step (Writer + Impress formatting; internal tools, hidden from the notch chat) -----
 import office_design_tools
-office_design_tools.register(srv, {'_doc': _doc, '_kind': _kind, '_prop': _prop, '_url': _url, 'ToolError': ToolError, 'F': F, 'DOC': DOC})
+def _design_graphic(path):
+    """Lumi's own design backgrounds only (~/.local/share/dot-ui/design-backgrounds): not a user path."""
+    base = os.path.realpath(os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'dot-ui', 'design-backgrounds'))
+    rp = os.path.realpath(path)
+    if not rp.startswith(base + os.sep) and not rp.startswith(os.path.realpath(tempfile.gettempdir()) + os.sep + 'lumi-design-bg'):
+        raise ToolError('not a design background')
+    _desktop()
+    gp = _rctx.ServiceManager.createInstanceWithContext('com.sun.star.graphic.GraphicProvider', _rctx)
+    g = gp.queryGraphic((_prop('URL', uno.systemPathToFileUrl(rp)),))
+    if g is None:
+        raise ToolError('background picture unreadable')
+    return g
+
+
+office_design_tools.register(srv, {'_doc': _doc, '_kind': _kind, '_prop': _prop, '_url': _url, 'ToolError': ToolError, 'F': F, 'DOC': DOC,
+                                   '_design_graphic': _design_graphic})
 
 if __name__ == '__main__':
     srv.run()

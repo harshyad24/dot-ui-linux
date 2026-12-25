@@ -208,6 +208,11 @@ def rules(app, lay, rend):
             last = rend['pages'][-1]
             if len(last['words']) < 25:
                 probs.append({'page': last['n'], 'id': None, 'issue': f'last page nearly empty ({len(last["words"])} words)', 'fix': None})
+    hole = re.compile(r'\[(?:your|insert|add|image|logo|photo|picture|name|company|date|title|placeholder|tbd|xx)[^\]]{0,40}\]', re.I)
+    for it in lay['items']:                      # template holes the writer left: told, never filled in by Lumi
+        m = hole.search(it.get('text') or '')
+        if m:
+            probs.append({'page': it.get('page') or 1, 'id': it['id'], 'issue': f'placeholder left in the text: {m.group(0)}', 'fix': None})
     return probs
 
 
@@ -299,7 +304,7 @@ def choose_style(rid, app, style, custom, outline):
         return dict(P[style], key=style)
     listing = '\n'.join(f'- {k}: {P[k]["label"]} (for {P[k]["for"]})' for k in THEMES['order'])
     if style == 'custom' and (custom or '').strip():
-        out(rid, 'status', text='Qwen3-VL is writing your custom style…')
+        out(rid, 'status', text='The vision model is writing your custom style…')
         base = P['modern']
         txt = vl([{'type': 'text', 'text':
                    f'Design a document style for this wish: "{custom.strip()[:300]}".\nThe {app} is about:\n{outline}\n\n'
@@ -316,7 +321,7 @@ def choose_style(rid, app, style, custom, outline):
         th['why'] = f'As asked: “{custom.strip()[:90]}”'
         th['key'] = 'custom'
         return th
-    out(rid, 'status', text='Qwen3-VL is picking a style for the topic…')
+    out(rid, 'status', text='The vision model is picking a style for the topic…')
     txt = vl([{'type': 'text', 'text':
                f'Pick the best visual style for this {"presentation" if app == "impress" else "document"}.\n{outline}\n\nStyles:\n{listing}\n\n'
                'Reply with JSON only: {"style": "<key>", "accent": "#RRGGBB" or null (a colour that suits the topic, or null to keep the style\'s), '
@@ -360,6 +365,16 @@ def _describe(app, it, lay):
     return f'#{it["id"]} {it["role"]}{txt} ({geo})'
 
 
+KIT_OPS = ('\n{"op":"text_side","side":"left"|"right"|"center"|"top"|"top_left"|"bottom"} (move the title and text of THIS slide to '
+           'the calm, empty part of its background picture)  {"op":"veil","on":true|false} (a soft panel behind the text when '
+           'the picture under it is busy and the text is hard to read)  {"op":"kit_page","page":"title"|"section"|"content"|'
+           '"compare"|"closing"} (use another page of the theme: section = intro/divider, compare = two sides or a table)')
+KIT_HELP = ('This slide sits on a full-slide background picture from the theme. Text must sit on a calm, empty part of the '
+            'picture and read clearly (light text on dark areas, dark text on light areas). If the text covers a busy '
+            'part of the picture, move it with text_side or add a veil. If the slide is the wrong kind of page (e.g. a '
+            'comparison shown as a plain list), use kit_page.\n')
+
+
 def look(rid, app, page, lay, rend, theme, rule_probs, before=None, mode='auto'):
     """The model looks at one page. Returns (problems, fixes, score)."""
     rp = next(r for r in rend['pages'] if r['n'] == page)
@@ -380,6 +395,7 @@ def look(rid, app, page, lay, rend, theme, rule_probs, before=None, mode='auto')
     os.makedirs(os.path.join(RUN, 'marked'), exist_ok=True)
     marked = _marked(rp['png'], boxes, os.path.join(RUN, 'marked', f'p{page}-{int(time.time() * 1000)}.png'))
     kind = 'slide' if app == 'impress' else 'page'
+    kit = app == 'impress' and bool((theme or {}).get('kit'))
     probs_txt = '\n'.join(f'- #{p["id"]}: {p["issue"]}' if p['id'] else f'- {p["issue"]}' for p in rule_probs) or '- none'
     hist = ''
     if before:
@@ -393,8 +409,9 @@ def look(rid, app, page, lay, rend, theme, rule_probs, before=None, mode='auto')
               'small for the space it has, a picture too small or not lined up with the text, unbalanced left/right weight, '
               'crowded text, text running out of its box, items overlapping, inconsistent sizes. A 10 means nothing could be '
               'improved; most first drafts are 5-7. '
+              + (KIT_HELP if kit else '') +
               'Never change words, numbers or pictures; only formatting. Use only these fixes, with item numbers from this '
-              f'{kind}:\n{OPS[app]}\n\nReply with JSON only, no explanation:\n'
+              f'{kind}:\n{OPS[app]}{KIT_OPS if kit else ""}\n\nReply with JSON only, no explanation:\n'
               '{"score": 1-10, "looks": "one short sentence", "problems": [{"id": N or null, "issue": "short"}], "fixes": [ ... ]}\n'
               'If it already looks good, give an empty fixes list.')
     txt = vl([_png_part(marked), {'type': 'text', 'text': prompt}], max_tokens=600)
@@ -402,11 +419,13 @@ def look(rid, app, page, lay, rend, theme, rule_probs, before=None, mode='auto')
     ids = {it['id'] for it in items}
     allowed = {'impress': {'layout', 'text_size', 'fit', 'grow', 'align', 'image_fill', 'image_fit', 'spacing'},
                'writer': {'image_width', 'keep_with_next', 'page_break_before', 'keep_table', 'table_font', 'caption', 'spacing', 'text_size'}}[app]
+    if kit:
+        allowed = allowed | {'text_side', 'veil', 'kit_page'}
     fixes = []
     for f in j.get('fixes') or []:
         if not isinstance(f, dict) or f.get('op') not in allowed:
             continue
-        if f['op'] == 'layout':
+        if f['op'] in ('layout', 'text_side', 'veil', 'kit_page'):
             f = {**f, 'slide': page}
         else:
             try:
@@ -454,6 +473,51 @@ def _fix_key(f):
     return (f.get('op'), f.get('id'), f.get('slide'))
 
 
+BG_DIR = os.path.join(os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'), 'dot-ui', 'design-backgrounds')
+BG_PROMPTS = {     # FLUX backgrounds for the styles that use one: abstract, no text, no people (made once, then reused)
+    'business': 'abstract modern corporate architecture, glass skyscraper facade seen from below, deep navy blue and sky blue '
+                'tones, soft daylight, clean geometric lines, minimal, professional photography, no text, no people, no logos',
+    'pitch': 'abstract bold geometric background, overlapping translucent royal blue planes and soft light beams, a few warm '
+             'yellow highlights, smooth gradients, modern startup aesthetic, no text, no people, no logos',
+    'sales': 'abstract upward growth concept, rising smooth curved ribbons in deep teal and warm coral orange, soft studio '
+             'light, sand coloured background, modern minimal 3d render, no text, no numbers, no people',
+    'marketing': 'vibrant fluid gradient background, flowing liquid shapes in violet, hot pink and orange, glossy, soft grain, '
+                 'modern creative agency aesthetic, no text, no people, no logos'}
+
+
+def ensure_background(rid, key):
+    """Make the style's FLUX background if it is missing (about 80 s; the graphics card must be free, so the running
+    model is stopped first and the caller starts the next one). 'have', 'made' or False."""
+    bg = ((THEMES['presets'].get(key) or {}).get('look') or {}).get('bg_image')
+    if not bg or bg not in BG_PROMPTS:
+        return False
+    path = os.path.join(BG_DIR, f'{bg}.png')
+    if os.path.exists(path):
+        return 'have'
+    import subprocess
+    flux = os.path.join(HERE, 'mcp', 'flux_edit.py')
+    py = os.path.join(HERE, '.venv', 'bin', 'python')
+    if not os.path.exists(flux) or not os.path.exists(py):
+        return False
+    os.makedirs(BG_DIR, exist_ok=True)
+    out(rid, 'status', text=f'Making the {THEMES["presets"][key]["label"]} background with FLUX (once, about a minute)…')
+    D.stop_llama()
+    tmp = path + '.part.png'
+    try:
+        r = subprocess.run([py, flux, '--output', tmp, '--prompt', BG_PROMPTS[bg], '--aspect', '16:9', '--size', '768',
+                            '--steps', '20'], capture_output=True, text=True, timeout=900)
+        if r.returncode == 0 and os.path.exists(tmp):
+            os.replace(tmp, path)
+            return 'made'
+        log('background failed', (r.stderr or r.stdout)[-300:])
+    except Exception as e:
+        log('background failed', e)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return False
+
+
 def design(rid, app, doc, style='auto', custom='', mode='auto', passes=2):
     """mode: auto (apply), approve (apply, then the user keeps or undoes each change), fix (keep the look, fix problems)."""
     t0 = time.time()
@@ -465,11 +529,21 @@ def design(rid, app, doc, style='auto', custom='', mode='auto', passes=2):
     changes, seen = [], set()
     switched = False
     try:
-        if not any(k == VL for k, _ in D.brains()):
+        vl_id, vl_name = VL, 'Qwen3-VL 8B'
+        if hasattr(D, 'job_model'):                       # the vision model chosen for Design (dot-ui › Lumi › Models)
+            dm = D.job_model('design')
+            if not dm:
+                raise RuntimeError('No vision model is on this computer. dot-ui › Lumi › Models shows how to add one.')
+            if dm['kind'] != 'vision':
+                raise RuntimeError(f'{dm["name"]} cannot see pages. Choose a vision model for Design in dot-ui › Lumi › Models.')
+            vl_id, vl_name = dm['id'], dm['name']
+        elif not any(k == VL for k, _ in D.brains()):
             raise RuntimeError('Qwen3-VL 8B is not on this computer (~/models/vl).')
-        if prev != VL:
-            out(rid, 'status', text='Switching to Qwen3-VL 8B for design (about a minute)…')
-            why = D.switch_brain(VL)
+        if mode != 'fix' and style in THEMES['presets'] and ensure_background(rid, style) == 'made' and prev == vl_id:
+            D.start_llama()                               # the background was made while the vision model was already running
+        if prev != vl_id:                                 # one model for writing and design: no switch at all
+            out(rid, 'status', text=f'Switching to {vl_name} for design (about a minute)…')
+            why = D.switch_brain(vl_id)
             if why:
                 raise RuntimeError(why)
             switched = True
@@ -481,7 +555,15 @@ def design(rid, app, doc, style='auto', custom='', mode='auto', passes=2):
         before_probs = rules(app, lay0, rend0)
         theme = None
         if mode != 'fix':
-            theme = choose_style(rid, app, style, custom, _outline(lay0, app))
+            if str(style).startswith('kit:'):            # a theme kit made in step 2 (or a saved one)
+                import office_theme as OT
+                kit = OT.load(style[4:])
+                if not kit:
+                    raise RuntimeError('That saved theme is no longer on this computer.')
+                theme = OT.as_theme(kit)
+                theme['why'] = f'Your theme “{kit["name"]}”: a page picture for every page type'
+            else:
+                theme = choose_style(rid, app, style, custom, _outline(lay0, app))
             out(rid, 'status', text=f'Applying the {theme.get("label", "style")} style…')
             r = tool('design_apply', ops=[{'op': 'theme', 'theme': theme, 'group': 'theme'}], **dk)
             for x in r:
@@ -493,9 +575,11 @@ def design(rid, app, doc, style='auto', custom='', mode='auto', passes=2):
             # a design must not make a Writer document longer: shrink the pictures a step at a time until it is not
             if app != 'writer':
                 return
+            # a cover band takes the top of page 1: that one extra page is allowed
+            extra = 1 if theme and ((theme.get('look') or {}).get('doc_cover') or 'none') != 'none' else 0
             for k in range(4):
                 cnt = tool('design_render', outdir=os.path.join(RUN, f'count-{tag}-{k}'), dpi=20, **dk)['count']
-                if cnt <= rend0['count']:
+                if cnt <= rend0['count'] + extra:
                     return
                 g = f'fit-{tag}-{k}'
                 r = tool('design_apply', ops=[{'op': 'shrink_pictures', 'pct': 85, 'group': g}], **dk)[0]
@@ -564,7 +648,7 @@ def design(rid, app, doc, style='auto', custom='', mode='auto', passes=2):
         out(rid, 'designed', ok=False, text=str(e)[:300])
     finally:
         if switched:
-            out(rid, 'status', text='Switching back to GPT-OSS…')
+            out(rid, 'status', text='Switching back to the writing model…')
             why = D.switch_brain(prev)
             out(rid, 'brains', list=D.brains(), current=D.CURRENT)
             if why:

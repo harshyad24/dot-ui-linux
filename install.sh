@@ -287,6 +287,8 @@ if [ $DATA = 1 ]; then      # to-do list, notes, tray + icon choices, Share name
         [ -f "$F/data/$j.json" ] && run cp "$F/data/$j.json" "$H/.local/share/dot-ui/$j.json"
     done
     [ -f "$F/data/share.json" ] && run cp "$F/data/share.json" "$H/.config/dot-ui/share.json"
+    [ -f "$F/data/models.json" ] && run cp "$F/data/models.json" "$H/.config/dot-ui/models.json"
+    [ -d "$F/data/design-themes" ] && run cp -a "$F/data/design-themes" "$H/.local/share/dot-ui/"
     ok "to-do, notes and Share settings restored"
 fi
 run fc-cache -f "$H/.local/share/fonts" >/dev/null

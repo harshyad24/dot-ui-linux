@@ -60,6 +60,10 @@ class Stub:
 def main():
     shutil.rmtree(OUT, ignore_errors=True)
     os.makedirs(os.path.join(HOME, 'Documents'), exist_ok=True)
+    if A.docx:                                   # a copy inside the sandbox (Lumi opens files only from there)
+        dst = os.path.join(HOME, 'Documents', os.path.basename(A.docx))
+        shutil.copy(A.docx, dst)
+        A.docx = dst
     server = None
     if not healthy():
         log = open(os.path.join(OUT, 'llama.log'), 'w')

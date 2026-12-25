@@ -100,7 +100,7 @@ class SendWindow(Adw.ApplicationWindow):
         try:
             self.beacon.start(on_error=lambda m: self.say('', f'Bluetooth beacon failed ({m}): phones may not show up.'))
         except (RuntimeError, GLib.Error) as e:
-            self.say('', f'Turn on Bluetooth so phones nearby notice the laptop ({e}).')
+            self.say('', f'Turn on Bluetooth so phones nearby notice the {D.device_kind()} ({e}).')
         self.connect('close-request', self.on_close)
         if not self.files:
             GLib.idle_add(self.pick)

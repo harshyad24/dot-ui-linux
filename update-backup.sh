@@ -1,5 +1,6 @@
 #!/bin/bash
 # Re-collects every customization from THIS computer into ./files (run any time you change something).
+# 2026-12-25: adds the Lumi Models choices (models.json) and saved LibreOffice theme kits (design-themes): both personal, so they stay in files/data (never on GitHub). The phone's address (phone.json) is never copied.
 # 2026-12-23: adds dot-ui Phone (~/dot-ui/phone: calls + texts from Android/iPhone over Bluetooth; nothing from the phone is ever saved, so there is nothing personal to copy).
 # 2026-12-22: adds the Theme page (accent colours, Glass UI), the custom lock screen (dot-lock@local), the login-screen
 #   picture kit (~/dot-ui/login-screen) and the power-button setting; the icon skins and WhiteSur-grey icons are gone (stock Yaru icons).
@@ -121,6 +122,8 @@ fi
 mkdir -p "$N/data"
 for j in todo notes tray; do copy .local/share/dot-ui/$j.json data/$j.json; done
 copy .config/dot-ui/share.json               data/share.json
+copy .config/dot-ui/models.json              data/models.json
+copy .local/share/dot-ui/design-themes        data/design-themes
 
 echo "[GNOME settings (dconf)]"
 mkdir -p "$N/dconf"
@@ -174,8 +177,9 @@ import subprocess, sys
 p, repo = sys.argv[1], sys.argv[2]
 lines = open(p).read().splitlines()
 paths = ['files/' + l.split('  ', 1)[1][2:] for l in lines]
-ign = set(subprocess.run(['git', '-C', repo, 'check-ignore', '--no-index', '--stdin'], input='\n'.join(paths),
-                         capture_output=True, text=True).stdout.splitlines())
+# -z: names with accents or spaces come back exactly as given (without it git quotes them and they slip through)
+ign = set(subprocess.run(['git', '-C', repo, 'check-ignore', '--no-index', '--stdin', '-z'], input='\0'.join(paths) + '\0',
+                         capture_output=True, text=True).stdout.split('\0')) - {''}
 keep = [l for l, q in zip(lines, paths) if q not in ign]
 open(p, 'w').write('\n'.join(keep) + '\n')
 print(f'  SHA256SUMS: {len(keep)} published files ({len(lines) - len(keep)} local-only left out)')

@@ -237,7 +237,7 @@ class Receiver(Session):
                         texts[t_.int(4)] = (t_.str(2), t_.int(3))
                     if not self.files and not texts:
                         self.send_sharing(P.response(P.UNSUPPORTED))
-                        raise P.ProtocolError('nothing this laptop can receive (Wi-Fi details or apps)')
+                        raise P.ProtocolError('nothing this computer can receive (Wi-Fi details or apps)')
                     total = sum(f['size'] for f in self.files.values())
                     self.folder.mkdir(parents=True, exist_ok=True)
                     if total and shutil.disk_usage(self.folder).free < total + 100 * 2 ** 20:

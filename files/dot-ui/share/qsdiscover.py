@@ -134,9 +134,23 @@ class Beacon:
             self.reg = None
 
 
+def device_kind():
+    """'laptop', 'desktop' or 'computer' (unsure): the firmware's chassis type, then a battery."""
+    try:
+        t = int(open('/sys/class/dmi/id/chassis_type').read().strip())
+        if t in (8, 9, 10, 11, 14, 30, 31, 32):
+            return 'laptop'
+        if t in (3, 4, 5, 6, 7, 13, 15, 16, 24, 35, 36):
+            return 'desktop'
+    except (OSError, ValueError):
+        pass
+    import glob
+    return 'laptop' if glob.glob('/sys/class/power_supply/BAT*') else 'computer'
+
+
 def device_name():
-    """What phones see: "<first name>'s laptop", or the host name."""
+    """What phones see: "<first name>'s laptop" (or desktop / computer), or the host name."""
     real = GLib.get_real_name()
     if real and real != 'Unknown':
-        return f"{real.split()[0]}'s laptop"
+        return f"{real.split()[0]}'s {device_kind()}"
     return GLib.get_host_name()

@@ -82,7 +82,7 @@
         "battery",
         "weather"
       ],
-      "active": 0,
+      "active": 1,
       "pos": [
         20,
         610
@@ -137,6 +137,6 @@
       160
     ]
   },
-  "batteryView": "dots",
+  "batteryView": "graph",
   "monoTrayIcons": false
 }

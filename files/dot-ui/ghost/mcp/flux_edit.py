@@ -17,6 +17,27 @@ FILES = {'diffusion-model': 'flux1-kontext-dev-Q4_K_S.gguf', 'vae': 'ae.safetens
          't5xxl': 't5-v1_1-xxl-encoder-Q4_K_M.gguf'}
 
 
+def picture_model():
+    """The picture model chosen in dot-ui › Lumi › Models (models.py): (files {flag: path}, kind, can_edit, name).
+    FLUX needs its helper files (ae/vae, clip_l, t5xxl) next to it; a Stable Diffusion checkpoint is one file."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        import models as MD
+        m = MD.chosen('image')
+    except Exception:
+        m = None
+    if not m:
+        return {k: os.path.join(M, v) for k, v in FILES.items()}, 'flux', True, 'FLUX.1 Kontext'
+    if m['arch'] in ('flux', 'chroma', ''):
+        parts = m.get('parts') or {}
+        files = {'diffusion-model': m['path'], 'vae': parts.get('vae'), 'clip_l': parts.get('clip_l'), 't5xxl': parts.get('t5xxl')}
+        return files, 'flux', bool(m.get('edits')), m['name']
+    files = {'model': m['path']}
+    if (m.get('parts') or {}).get('vae'):
+        files['vae'] = m['parts']['vae']
+    return files, 'sd', False, m['name']
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument('--input')
@@ -29,9 +50,12 @@ def main():
     o = a.parse_args()
     if not os.path.exists(SD):
         sys.exit('stable-diffusion.cpp is not built (~/stable-diffusion.cpp/build/bin/sd-cli).')
-    for f in FILES.values():
-        if not os.path.exists(os.path.join(M, f)):
-            sys.exit(f'Model file missing: ~/models/flux/{f}')
+    files, family, can_edit, name = picture_model()
+    for k, f in files.items():
+        if not f or not os.path.exists(f):
+            sys.exit(f'{name}: the {k} file is missing next to it (see dot-ui › Lumi › Models).')
+    if o.input and not can_edit:
+        sys.exit(f'{name} makes new pictures but cannot edit one. Choose an editing model (FLUX Kontext) in dot-ui › Lumi › Models.')
     if os.path.exists(o.output):
         sys.exit('The output file exists already; nothing was overwritten.')
 
@@ -52,10 +76,15 @@ def main():
         ref, out = os.path.join(tmp, 'ref.png'), os.path.join(tmp, 'out.png')
         if src is not None:
             src.convert('RGB').resize((w, h), Image.LANCZOS).save(ref)
-        cmd = [SD] + sum([[f'--{k}', os.path.join(M, v)] for k, v in FILES.items()], []) + (['-r', ref] if src is not None else []) + [
-            '-p', o.prompt, '-W', str(w), '-H', str(h), '--steps', str(o.steps), '--seed', str(o.seed),
-            '--cfg-scale', '1.0', '--guidance', '2.5' if src is not None else '3.5', '--sampling-method', 'euler', '--backend', 'te=cpu',
-            '--offload-to-cpu', '--attn-type', 'off,diffusion=flash', '--vae-tiling', '-o', out]
+        flags = sum([[f'--{k}' if k != 'model' else '-m', v] for k, v in files.items()], [])
+        if family == 'flux':
+            tune = ['--cfg-scale', '1.0', '--guidance', '2.5' if src is not None else '3.5', '--sampling-method', 'euler', '--backend', 'te=cpu',
+                    '--attn-type', 'off,diffusion=flash']
+        else:                                   # Stable Diffusion: classic guidance
+            tune = ['--cfg-scale', '6.0', '--sampling-method', 'euler_a', '-n', 'text, letters, watermark, blurry']
+        cmd = [SD] + flags + (['-r', ref] if src is not None else []) + [
+            '-p', o.prompt, '-W', str(w), '-H', str(h), '--steps', str(o.steps), '--seed', str(o.seed)] + tune + [
+            '--offload-to-cpu', '--vae-tiling', '-o', out]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode != 0 or not os.path.exists(out):
             err = [l for l in (r.stderr + r.stdout).splitlines() if 'error' in l.lower()] or (r.stderr + r.stdout).splitlines()[-3:]

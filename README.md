@@ -3,11 +3,11 @@
 > **Unofficial fan project.** Inspired by the look of Nothing OS. Not affiliated with, endorsed by
 > or connected to Nothing Technology Limited. No Nothing fonts, logos or apps are included.
 
-Everything customised on this Ubuntu install (Dec 2–23 2026): the theme with accent colours and an optional
+Everything customised on this Ubuntu install (Dec 2–25 2026): the theme with accent colours and an optional
 **Glass UI**, fonts, desktop widgets (incl. Screen Time and weather forecast), Glyph Matrix, display switcher,
 the DOT-UI Quick Settings tiles (Storage, Wellbeing, GPU), paged Quick Settings,
 the **dot-ui notch** (one island for music, timers, calendar, camera and files), **Lumi**, an AI assistant
-that runs entirely on your own computer (GPT-OSS 20B, optional), **Writing Tools** in any app,
+that runs entirely on your own computer (GPT-OSS 20B, or models you choose; optional), **Writing Tools** in any app,
 **Lumi for LibreOffice** (chat, charts, documents and slides with AI pictures), **Studio**, a photo editor with
 offline AI tools, **Share** with Android phones, **Phone** (calls and texts from your Android or iPhone
 over Bluetooth, nothing installed on the phone),
@@ -114,21 +114,7 @@ into the document. Then the pen on a selection in Writer.
 </details>
 
 <details>
-<summary>Earlier demos (12 Dec and 5 Dec 2026, before the notch)</summary>
-
-These show the old Dynamic Island (Cartouche, now removed); the notch does the same jobs.
-
-![Full demo, 12 Dec](Preview/Full%20Demo.gif)
-
-Video: **[Preview/Full Demo.mp4](Preview/Full%20Demo.mp4)**.
-
-| Dark | Light |
-|---|---|
-| ![Dark mode](Preview/Dark%20mode.png) | ![Light mode](Preview/Light%20mode.png) |
-
-![v1 demo: widgets, paged Quick Settings and the switch between light and dark](Preview/Main%20Menu.gif)
-
-Video: **[Preview/Main Menu.webm](Preview/Main%20Menu.webm)**.
+<summary>Lumi for LibreOffice, earlier panel (17 Dec 2026)</summary>
 
 ![Lumi for LibreOffice: dark, light, and a draft with a chart](Preview/Lumi%20for%20LibreOffice.png)
 </details>
@@ -143,6 +129,38 @@ cover: Suzanne Valadon, *Portrait of Erik Satie*. Both are public domain, from W
 ---
 
 ## What's new
+
+### v4.2 · 25 Dec 2026
+**Choose your own models** (DOT-UI › Lumi › *Models*)
+* Lumi no longer needs the exact models it was made with. It finds the models on the computer by itself
+  (`~/models`, the Hugging Face download folder, LM Studio's folder, whisper.cpp's models) and reads each file to
+  tell text models, vision models (an `mmproj` file next to them), picture models (FLUX, Stable Diffusion) and
+  speech-to-text models apart.
+* One choice per job: *Chat and voice commands*, *Speech to text*, *Writing in LibreOffice*, *Design in
+  LibreOffice* and *Pictures*. *Automatic* picks the best one found; a bigger card can simply run a bigger model.
+* Each list only offers what fits the job. Pictures lists only picture models and never a text model; with two or
+  more you pick. Design wants a vision model: choosing a text model shows a warning, and the design step stops and
+  says why instead of guessing.
+* **Tips** for every job say which model suits it, worked out from the graphics memory (VRAM) actually found:
+  no card, 4, 6, 8, 12, 16, 20, 24 or 32 GB and more, never the card's name. *How to add models* explains the
+  folder layout, the extra files vision and FLUX models need, and example downloads.
+* The list shows every model found with its size and whether it fits the graphics card, runs partly in RAM, or is
+  too big. Only one model is loaded at a time; Lumi swaps them as needed (about 20 s).
+* *Quick · Good · Accurate* change thinking depth on models that can think (GPT-OSS, Qwen3); on other models they
+  only change how long an answer may be. The LibreOffice panel shows the names of the models you chose.
+
+**Lumi for LibreOffice: styles and themes**
+* New styles: **Business report**, **Pitch deck**, **Sales**, **Marketing** and **Research paper (IEEE)**, next to
+  Corporate, Modern, Academic and Editorial. The Minimal, Light, Dark and Monochrome styles were removed.
+* A new **Theme** step (*Text → Theme → Pictures → Build & design → Export*): the writing model reads your text and
+  writes a theme, and FLUX draws five matching pages (title, intro, content, comparison, closing). Lumi measures
+  where each picture is calm and puts the text there, with a veil only where the text needs it. Themes are saved
+  and can be used again for other documents.
+* Text keeps the theme's fonts and colours run by run, long slides shrink to fit, tables get borders, and charts
+  use the theme's colours.
+
+**Smaller things**
+* Lumi and Share say *this laptop*, *this desktop* or *this computer*, depending on what the computer is.
 
 ### v4.1 · 23 Dec 2026
 **Phone** (a new app: app menu › *Phone*)
@@ -228,6 +246,7 @@ Ubuntu's back (updating leaves that folder in place).
 * AI tools that run offline on the CPU: Auto enhance (it only moves the sliders), select the subject, the sky or a
   clicked object and adjust just that, smart eraser, background blur / colour / photo / transparent, upscale 2× or 4×.
 * The models download with `~/dot-ui/studio/get-models.sh` (about 250 MB, see the Setup guide).
+
 
 ### v3 · 17 Dec 2026
 **dot-ui notch** (replaces the Cartouche Dynamic Island, which is removed, credit and licence included)
@@ -519,12 +538,18 @@ curl -L -C - -o mmproj-8B-F16.gguf $B/mmproj-F16.gguf
 It uses the same llama.cpp as step 2. Only one model is on the graphics card at a time: Lumi switches between
 GPT-OSS and Qwen3-VL by itself.
 
-**7. LibreOffice**
+**7. Other models (optional)**
+Any GGUF text or vision model that llama.cpp runs can replace GPT-OSS or Qwen3-VL, and other FLUX or Stable
+Diffusion files can replace FLUX Kontext. Put each model in its own folder under `~/models`, keep a vision model's
+`mmproj-….gguf` next to it, then open DOT-UI › Lumi › *Models*, press *Rescan* and pick a model for each job (or
+leave *Automatic*). *Tips* and *How to add models* there give sizes for your graphics memory.
+
+**8. LibreOffice**
 * The **Lumi** menu + Writing Tools toolbar: DOT-UI › Lumi › LibreOffice › Install
   (or `cd ~/dot-ui/libreoffice && ./build.sh && unopkg add --force ghost-tools.oxt`). Restart LibreOffice.
 * The sparkle chat button needs nothing extra: open a Writer, Calc or Impress document.
 
-**8. Use it**
+**9. Use it**
 * **F5** wakes Lumi, F5 again sends it to sleep.
 * Select text → pen button → Writing Tools. In LibreOffice → sparkle button → chat.
 
@@ -595,6 +620,8 @@ folder (nothing is installed).
 | Hidden launcher used by "Details…" | `~/.local/share/applications/org.dotui.Suite.desktop` |
 | Notch command | `~/.local/bin/dotui-notch` |
 | Notch, Lumi, mouse and Lumi-for-LibreOffice settings | `~/.config/dot-ui/notch.json`, `ghost.json`, `mouse.json`, `office-ai.json` |
+| Which model does which job (only with `--with-data`; empty means Automatic) | `~/.config/dot-ui/models.json` |
+| Saved LibreOffice themes (only with `--with-data`) | `~/.local/share/dot-ui/design-themes/` |
 | Lumi (daemon, voice, app tools) | `~/dot-ui/ghost/` (Python venv made in the Setup guide) |
 | Lumi for LibreOffice chat panel | `~/dot-ui/office/` |
 | LibreOffice add-on (Lumi menu) | `~/dot-ui/libreoffice/` |
@@ -715,6 +742,8 @@ git add -A && git commit -m "Update" && git push
 | Notch not showing | Check DOT-UI › Notch is on, or run `dotui-notch` (in `~/.local/bin`). |
 | Quick Settings show every row | Quick Settings Pages is off. Turn it on in the Extensions app. |
 | Lumi: "GPT-OSS could not start" | Press F5 to see the notch's message; the log is `$XDG_RUNTIME_DIR/ghost-daemon.log`. Check `~/llama.cpp/build/bin/llama-server` exists and was built with CUDA (Setup guide, step 2). |
+| Design: "cannot see pages" | The model chosen for Design is a text model. Pick a vision model (one with an `mmproj` file next to it) in DOT-UI › Lumi › Models, or set it to Automatic. |
+| A model I added is not listed | Put it in its own folder under `~/models` and press *Rescan* in DOT-UI › Lumi › Models. A model marked *too big* does not fit graphics memory plus half the RAM. |
 | Lumi answers slowly / runs out of memory | Close games and other GPU apps; it needs about 5.5 GB of VRAM. |
 | No pictures in Lumi for LibreOffice | stable-diffusion.cpp or a model file is missing: Setup guide, step 4. |
 | No sparkle button on LibreOffice | Log out and in after installing; it shows only on Writer, Calc and Impress documents (not the Start Center or the template chooser). |

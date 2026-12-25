@@ -69,10 +69,54 @@ MODES = {'quick': ('low', 1.0), 'good': ('medium', 1.6), 'accurate': ('high', 5.
 MODE = 'good'
 
 
+def _think_kwargs(effort):
+    """Quick / Good / Accurate for the running model: GPT-OSS takes a thinking length, Qwen3-style models turn thinking
+    on or off, others only get more or less room for the answer."""
+    try:
+        import models as MD
+        m = D.current_model() if hasattr(D, 'current_model') else None
+        kind = MD.efforts(m) if m else 'effort'
+    except Exception:
+        kind = 'effort'
+    if kind == 'effort':
+        return {'reasoning_effort': effort}
+    if kind == 'thinking':
+        return {'enable_thinking': effort != 'low'}
+    return {}
+
+
+def _ensure_write(rid):
+    """The model chosen for writing in LibreOffice is the one running (switches once if not). True when it is."""
+    if not hasattr(D, 'ensure_job'):
+        return True
+    m = D.job_model('write')
+    if m and m['id'] != D.CURRENT:
+        out(rid, 'status', text=f'Loading {m["name"]} for writing (about a minute)…')
+    why = D.ensure_job('write')
+    if why:
+        out(rid, 'error', text=why)
+        out(rid, 'done', text='')
+        return False
+    return True
+
+
+def roles():
+    """Which model does which job, for the panel's labels."""
+    try:
+        import models as MD
+        res = {}
+        for job in MD.JOBS:
+            m = MD.chosen(job)
+            res[job] = {'name': m['name'] if m else '', 'kind': m['kind'] if m else '', 'effort': MD.efforts(m) if m else ''}
+        return res
+    except Exception:
+        return {}
+
+
 def llm(messages, tools=None, max_tokens=1500, temperature=0.4):
     effort, room = MODES.get(MODE, MODES['good'])
     body = {'messages': messages, 'temperature': temperature, 'max_tokens': int(max_tokens * room),
-            'chat_template_kwargs': {'reasoning_effort': effort}}
+            'chat_template_kwargs': _think_kwargs(effort)}
     if tools:
         body['tools'] = tools
     req = urllib.request.Request(D.URL + '/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
@@ -87,7 +131,7 @@ def llm(messages, tools=None, max_tokens=1500, temperature=0.4):
             time.sleep(3)
     # long thinking can use up all the room before the answer: then answer again with medium thinking
     if effort == 'high' and not (m.get('content') or '').strip() and not m.get('tool_calls'):
-        body.update(max_tokens=int(max_tokens * MODES['good'][1]), chat_template_kwargs={'reasoning_effort': 'medium'})
+        body.update(max_tokens=int(max_tokens * MODES['good'][1]), chat_template_kwargs=_think_kwargs('medium'))
         req = urllib.request.Request(D.URL + '/v1/chat/completions', json.dumps(body).encode(), {'Content-Type': 'application/json'})
         with urllib.request.urlopen(req, timeout=400) as r:
             m = json.loads(r.read())['choices'][0]['message']
@@ -399,7 +443,8 @@ SYS = {
                'section for each point the user lists, and a conclusion. When the user asks for a table, give that section a table (rows, first row = '
                'headings). When they ask for a chart, give the section a chart (labels + one or more series of numbers). '
                'Never invent statistics or cite studies, surveys or sources: a number you made up must be marked as '
-               'illustrative (the chart title or note says "Illustrative"). Pictures are planned later, do not describe '
+               'illustrative (the chart title or note says "Illustrative"). Never write template placeholders such as '
+               '[Your Name] or [Date]: leave a detail out when you do not know it. Pictures are planned later, do not describe '
                'them in the text. The user reviews it before anything is inserted. For small changes to the '
                'open document (fix a word, change a paragraph, restyle), read it with writer_read first and use the edit '
                'tools; they are previewed before they happen. Questions about the document: read it and answer briefly. '
@@ -407,6 +452,8 @@ SYS = {
     'impress': ('You are Lumi, the assistant inside LibreOffice Impress. When the user asks for a presentation or slides, '
                 'call draft_slides ONCE with the complete deck: a title and 4 to 10 slides, each with a short title, '
                 '2 to 5 concise bullet points of real content and one or two sentences of speaker notes (no markdown). '
+                'Never write template placeholders such as [Your Name], [Company] or [Image: logo]: leave a detail out '
+                'when you do not know it; pictures are planned later. '
                 'The user reviews it before anything is inserted. Questions about the open presentation: read it '
                 '(impress_read) and answer briefly. After a tool call reply with one short sentence.'),
 }
@@ -1138,7 +1185,14 @@ def apply(rid, ops):
 
 
 # ---------------------------------------------------------------- step 2: plan pictures
-def plan(rid, app, draft):
+def plan(rid, app, draft, kit=''):
+    style = ''
+    if kit:
+        import office_theme as OT
+        k = OT.load(kit)
+        if k and (k['brief'].get('picture_style') or k['brief'].get('style')):
+            style = (' Every picture belongs to one theme, so each prompt ends with this style: "' +
+                     (k['brief'].get('picture_style') or k['brief']['style']) + f'" and keeps to the palette {k["brief"].get("palette", "")}.')
     parts = draft.get('slides') if app == 'impress' else draft.get('sections')
     listing = '\n'.join(f'{i}. {p.get("title") or p.get("heading")}: ' + (' / '.join(p.get('bullets', [])) if app == 'impress' else p.get('text', '')[:300])
                         for i, p in enumerate(parts or [], 1))
@@ -1147,7 +1201,7 @@ def plan(rid, app, draft):
              'You plan pictures for a document. Pick the parts where a picture adds the most (at most ' + str(n) + '; skip '
              'title, agenda, summary and thank-you parts). For each, write a prompt for an image generator: one or two '
              'sentences describing a concrete scene, its style (e.g. editorial photography, clean flat illustration, 3D '
-             'render) and light; no text, letters, logos or charts in the picture. Reply with JSON only: '
+             'render) and light; no text, letters, logos or charts in the picture.' + style + ' Reply with JSON only: '
              '[{"part": number, "prompt": "...", "aspect": "16:9" | "4:3" | "1:1"}]'},
             {'role': 'user', 'content': f'Title: {draft.get("title")}\n\n{listing}'}]
     out(rid, 'status', text='Planning the pictures…')
@@ -1259,8 +1313,10 @@ def rewrite(rid, job, text, style='', ask='', ref=None):
 SERIES = ['#d71921', '#1b1b1b', '#8a8a8a', '#c9c9c9', '#5a5a5a']
 
 
-def chart_png(ch, path):
+def chart_png(ch, path, pal=None):
+    """pal: the theme's colours for the bars, lines and slices (a theme kit), else Lumi's red and greys."""
     from PIL import Image, ImageDraw, ImageFont
+    SERIES = pal or globals()['SERIES']
     W, H, S = 1600, 900, 2
     im = Image.new('RGB', (W, H), 'white')
     d = ImageDraw.Draw(im)
@@ -1287,7 +1343,8 @@ def chart_png(ch, path):
         vals = [max(0, v) for v in series[0]['values'][:len(labels)]]
         tot = sum(vals) or 1
         a, cx, cy, r = -90, 560, (y0 + y1) // 2 + 30, 300
-        pal = ['#d71921', '#1b1b1b', '#8a8a8a', '#c9c9c9', '#5a5a5a', '#e8a0a4', '#3d3d3d', '#b0b0b0']
+        pal = (SERIES + ['#c9c9c9', '#5a5a5a', '#b0b0b0']) if SERIES is not globals()['SERIES'] else \
+            ['#d71921', '#1b1b1b', '#8a8a8a', '#c9c9c9', '#5a5a5a', '#e8a0a4', '#3d3d3d', '#b0b0b0']
         for i, v in enumerate(vals):
             e = a + 360 * v / tot
             d.pieslice((cx - r, cy - r, cx + r, cy + r), a, e, fill=pal[i % len(pal)], outline='white', width=4)
@@ -1353,6 +1410,13 @@ def assemble(rid, app, doc, draft, pics, theme, export, new_doc=False):
         out(rid, 'newdoc', doc=doc)
     dk = {'doc': doc} if doc else {}
     steps = []
+    pal = None
+    if str(theme).startswith('kit:'):                  # charts in the theme's colours
+        import office_theme as OT
+        k = OT.load(theme[4:])
+        if k:
+            c = k['colors']
+            pal = [c.get('accent2') or c['accent'], c['dark'], c['accent'], OT._mix(c['dark'], '#FFFFFF', 0.55)]
 
     def run(name, a):
         out(rid, 'status', text={'writer_add': 'Writing…', 'impress_add_slide': 'Making slides…'}.get(name, 'Adding pictures…'))
@@ -1375,7 +1439,7 @@ def assemble(rid, app, doc, draft, pics, theme, export, new_doc=False):
                     run('writer_insert_table', {'rows': s['table'], 'caption': f'Table: {s.get("heading", "")}'.strip(': ')})
                 if s.get('chart'):
                     cdir = os.path.join(os.path.expanduser(D._conf().get('office_pictures') or PICS), 'charts'); os.makedirs(cdir, exist_ok=True)
-                    png = chart_png(s['chart'], _free(os.path.join(cdir, f'{_slug(draft["title"])}-chart{i}.png')))
+                    png = chart_png(s['chart'], _free(os.path.join(cdir, f'{_slug(draft["title"])}-chart{i}.png')), pal)
                     cap = s['chart'].get('title') or 'Chart'
                     if s['chart'].get('illustrative') and 'illustrative' not in cap.lower():
                         cap += ' (illustrative numbers, not measured data)'
@@ -1388,8 +1452,21 @@ def assemble(rid, app, doc, draft, pics, theme, export, new_doc=False):
                 run('impress_add_slide', {'title': s['title'], 'body': '\n'.join(s.get('bullets') or [])})
                 if pics.get(str(i)):
                     run('impress_insert_image', {'path': pics[str(i)]})
-            if theme:
+            if theme and not str(theme).startswith('kit:'):
                 run('impress_theme', {'theme': theme})
+        if str(theme).startswith('kit:'):                # step 2's theme: a page picture for every page type
+            import office_theme as OT
+            k = OT.load(theme[4:])
+            if k:
+                out(rid, 'status', text=f'Applying your theme “{k["name"]}”…')
+                r = call('design_apply', {'ops': [{'op': 'theme', 'theme': OT.as_theme(k), 'group': 'kit'}], **dk}, timeout=300)
+                try:
+                    res = json.loads(r)
+                    steps.append(res[0]['text'])
+                    if not res[0]['ok']:
+                        out(rid, 'status', text='The theme could not be applied: ' + res[0]['text'][:150])
+                except (ValueError, KeyError, IndexError):
+                    steps.append(r)
         saved = []
         for ext in export or []:
             words, name = re.sub(r'[^\w\- ]+', '', draft['title']).split(), ''
@@ -1420,6 +1497,8 @@ def handle(c):
     with D.busy:
         _cancel.clear()
         try:
+            if op in ('chat', 'rewrite', 'plan', 'theme_make') and not _ensure_write(rid):
+                return
             if op == 'chat':
                 chat(rid, c.get('app', 'calc'), c.get('doc', ''), c.get('text', ''), c.get('history') or [], c.get('draft'))
             elif op == 'rewrite':
@@ -1446,17 +1525,50 @@ def handle(c):
                 apply(rid, c.get('ops'))
             elif op == 'brains':
                 out(rid, 'brains', list=getattr(D, 'brains', lambda: [['gpt-oss', 'GPT-OSS 20B']])(),
-                    current=getattr(D, 'CURRENT', 'gpt-oss'))
+                    current=getattr(D, 'CURRENT', 'gpt-oss'), roles=roles())
             elif op == 'brain':
                 out(rid, 'status', text='Switching model: stopping the old one, loading the new one (about a minute)…')
                 why = D.switch_brain(c.get('brain', ''))
-                out(rid, 'brains', list=D.brains(), current=D.CURRENT)
+                if not why:                              # the panel's choice is the writing model from now on (same as dot-ui › Lumi › Models)
+                    try:
+                        import models as MD
+                        MD.save({**MD.load(), 'write': D.CURRENT})
+                    except Exception:
+                        pass
+                out(rid, 'brains', list=D.brains(), current=D.CURRENT, roles=roles())
                 name = dict(D.brains()).get(D.CURRENT, D.CURRENT).split(' · ')[0]
                 out(rid, 'done', text=why or f'Now answering with {name}. Your chat starts fresh with it.')
             elif op == 'scan':
                 scan(rid, c.get('path', ''), c.get('doc', ''))
             elif op == 'plan':
-                plan(rid, c.get('app'), c.get('draft') or {})
+                plan(rid, c.get('app'), c.get('draft') or {}, c.get('kit', ''))
+            elif op in ('theme_make', 'theme_remake', 'theme_saved'):     # step 2: the theme kit
+                import office_theme as OT
+                OT.init(D)
+                if op == 'theme_saved':
+                    out(rid, 'theme_saved', list=OT.saved())
+                else:
+                    kit = None
+                    try:
+                        if op == 'theme_make':
+                            draft = c.get('draft')
+                            if not draft:                  # a file Lumi did not write: its own text is the content
+                                app_ = c.get('app')
+                                txt = call('impress_read' if app_ == 'impress' else 'writer_read', {'doc': c.get('doc', '')})
+                                draft = {'title': re.sub(r'\.\w+$', '', os.path.basename(c.get('doc') or '')) or 'Document',
+                                         'sections': [{'heading': '', 'text': txt[:3000]}]}
+                                c['app'] = 'writer'          # the outline reads sections
+                            c['draft'] = draft
+                            b = OT.brief(rid, c.get('app'), c.get('draft') or {}, c.get('wish', ''))
+                            out(rid, 'theme_brief', brief={k: b[k] for k in ('name', 'mood', 'motif', 'palette', 'colors', 'fonts')})
+                            kit = OT.make(rid, b, (c.get('draft') or {}).get('title', ''))
+                        else:
+                            kit = OT.remake_page(rid, c.get('kit', ''), c.get('page', ''))
+                    finally:
+                        out(rid, 'status', text='Waking GPT-OSS again…')
+                        D.start_llama()
+                    out(rid, 'theme_kit', ok=bool(kit), kit=kit, stopped=_cancel.is_set())
+                out(rid, 'done', text='')
             elif op == 'images':
                 images(rid, c.get('project', ''), c.get('items') or [])
             elif op == 'assemble':
