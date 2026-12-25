@@ -16,6 +16,10 @@ Files: `phone_daemon.py` (service, `org.dotui.PhoneService` on the session bus, 
 connected; nothing is written to disk and all of it is erased when the phone disconnects. Log (no names, numbers
 or message text): `~/.cache/dot-ui/phone.log`.
 
+**Remove a phone:** Setup › *Phones paired with this computer* › **Remove** unpairs it (BlueZ `RemoveDevice`), not just a
+disconnect: the pairing keys are deleted, anything synced is erased, and it is no longer the chosen phone. It does
+not reconnect by itself; pair it again in Settings › Bluetooth to use it. Not allowed during a call.
+
 When the phone connects, contacts, recent calls and messages sync by themselves (messages are checked again every
 minute, and new ones show a notification). An incoming call shows in the notch with Answer / Decline (a notification when the notch is off); during a call
 the notch shows the timer, mute and hang up. Call audio is standard quality (wideband corrupts on the Intel 9560).

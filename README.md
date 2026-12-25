@@ -159,6 +159,11 @@ cover: Suzanne Valadon, *Portrait of Erik Satie*. Both are public domain, from W
 * Text keeps the theme's fonts and colours run by run, long slides shrink to fit, tables get borders, and charts
   use the theme's colours.
 
+**Phone: remove a phone**
+* Setup › *Phones paired with this computer* now has **Remove** next to each phone. It unpairs the phone from this
+  computer, not just disconnects it: the Bluetooth pairing is deleted and anything synced from it is erased. The phone
+  does not come back by itself; to use it again, pair it again in Settings › Bluetooth. Not allowed during a call.
+
 **Smaller things**
 * Lumi and Share say *this laptop*, *this desktop* or *this computer*, depending on what the computer is.
 

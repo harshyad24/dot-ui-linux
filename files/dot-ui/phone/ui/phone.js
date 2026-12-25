@@ -281,8 +281,31 @@ function renderPhones() {
       h('div', {class: 'who'}, h('div', {class: 'nm'}, p.name || p.address), h('div', {class: 'sub'}, p.connected ? 'Connected' : 'Not connected')),
       p.chosen ? h('div', {class: 'label bright'}, 'In use')
         : h('button', {class: 'small', onclick: async () => { await call('choose', {address: p.address}); refreshState(); loadAll(); }}, 'Use this phone'),
-      !p.connected ? h('button', {class: 'small ghost', onclick: () => call('connect', {address: p.address}).catch(e => toast(e.message))}, 'Connect') : null));
+      !p.connected ? h('button', {class: 'small ghost', onclick: () => call('connect', {address: p.address}).catch(e => toast(e.message))}, 'Connect') : null,
+      h('button', {class: 'small danger-line', title: 'Unpair this phone from this computer', onclick: () => askRemove(p)}, 'Remove')));
   }
+}
+function askRemove(p) {                    // unpair, not just disconnect: using it again needs pairing again
+  const name = p.name || p.address;
+  const ov = h('div', {class: 'confirm'});
+  const close = () => ov.remove();
+  const go = h('button', {class: 'small danger', onclick: async () => {
+    go.disabled = true; go.textContent = 'Removing…';
+    try {
+      await call('remove', {address: p.address});
+      close(); toast(`${name} removed. To use it again, pair it again (step 2).`);
+      refreshState(); loadAll();
+    } catch (e) { close(); toast(e.message); }
+  }}, 'Remove');
+  ov.append(h('div', {class: 'confirm-card'},
+    h('div', {class: 'label bright'}, 'Remove phone'),
+    h('h2', {}, `Remove ${name}?`),
+    h('p', {class: 'dim'}, 'This unpairs the phone from this computer, not just disconnects it. It will not reconnect by itself: to use it again, pair it again in Settings › Bluetooth.'),
+    h('p', {class: 'dim'}, 'Anything synced from it (contacts, recent calls, messages) is erased now. On the phone you can also remove this computer from its Bluetooth list.'),
+    h('div', {class: 'confirm-foot'}, h('button', {class: 'small ghost', onclick: close}, 'Cancel'), go)));
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  document.body.append(ov);
+  go.focus();
 }
 
 /* ---------------------------------------------------------------- wiring */

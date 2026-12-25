@@ -170,3 +170,15 @@ button.on { color: var(--fg); border-color: var(--fg); }
 .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 30px); opacity: 0; background: #151515; border: 1px solid var(--line2);
   padding: 11px 18px; border-radius: 999px; font-size: 12.5px; transition: .25s; pointer-events: none; z-index: 20; max-width: 80vw; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* remove (unpair) a phone */
+button.danger-line { border-color: transparent; color: var(--dim); }
+button.danger-line:hover { color: var(--red); border-color: var(--red); }
+button.danger { background: var(--red); border-color: var(--red); color: #fff; }
+button.danger:hover { background: #ff2a33; border-color: #ff2a33; }
+.confirm { position: fixed; inset: 0; background: rgba(0,0,0,.82); display: grid; place-items: center; z-index: 60; }
+.confirm-card { width: min(440px, 90vw); background: var(--panel); border: 1px solid var(--line2); border-radius: 20px;
+  padding: 24px 26px; display: flex; flex-direction: column; gap: 10px; }
+.confirm-card h2 { margin: 0; font-weight: 400; font-size: 18px; }
+.confirm-card p { margin: 0; }
+.confirm-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }

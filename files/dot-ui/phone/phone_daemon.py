@@ -1130,6 +1130,34 @@ context.modules = [
                          None, lambda c, r: self._done(c, r, 'connect'))
         return True
 
+    def api_remove(self, address=''):
+        """Unpairs a phone from this computer (BlueZ RemoveDevice), not just a disconnect: the pairing keys are deleted,
+        so it reconnects only after pairing again. Whatever was synced from it is erased, and it is no longer the chosen phone."""
+        a = address or self.address()
+        if not a:
+            raise RuntimeError('No phone to remove')
+        if self.calls:
+            raise RuntimeError('End the call first')
+        path = self._device_path(a)
+        if not path or not self.adapter:
+            raise RuntimeError('That phone is not paired with this computer')
+        if a == self.address():
+            self.forget()                                   # temporary memory goes with it
+            self.obex_sessions.clear()
+        if self.conf.get('address') == a:
+            self.conf.pop('address', None)
+            self._save_conf()
+        if FAKE:
+            self.devices.pop(path, None)
+        else:
+            self.system.call_sync('org.bluez', self.adapter, 'org.bluez.Adapter1', 'RemoveDevice',
+                                  GLib.Variant('(o)', (path,)), None, Gio.DBusCallFlags.NONE, 15000, None)
+            self.devices.pop(path, None)
+        self.was_connected.discard(a)
+        log('phone removed (unpaired); pair again to use it')
+        self.changed()
+        return True
+
     def api_power(self, on):
         if not self.adapter:
             raise RuntimeError('No Bluetooth on this computer')

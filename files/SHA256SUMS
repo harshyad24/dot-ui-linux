@@ -3,7 +3,7 @@
 06b1d609d24d98339ced1331cef352d87a2798393f1a9ac23c520a1f53d86069  ./app-tweaks.json
 4f43dbcf759388577922720bdb95af5fdbb25dba6f374f9436381ead4896037e  ./backgrounds/nothing-dots-light.svg
 5ce76af0c311d4d1af714f6a201d602641a1209e4247a40ec5668aff89e829d0  ./backgrounds/nothing-dots.svg
-188f9ec958c3ad19c3d8d8d0972bb9a8d7dd0ca0c7a2699e75094954ef26df87  ./BACKUP_DATE
+ad7db5481e3804fa5db71e558272abd725ed0d8d65a18ca33a4117b9ac93ac01  ./BACKUP_DATE
 14f918170f2dbe4768ccb862cd7e84a46b403fcd591af73c3cc55687caca9de7  ./bin/dotui-notch
 f65b3911c893d331da2531f9cd1a24edc06e3def274aa2c14deeb35a39ab81c3  ./config/dot-ui/ghost.json
 35f09d812bc6ee9e18eadbdb7c5d1e4e43b4e37b2dc80f30f8030a3ce6e5d062  ./config/dot-ui/gpu.json
@@ -247,12 +247,12 @@ d28b590644e63c800fb88333ce872c97660befbc40648ca8eee947d8c4763fc7  ./dot-ui/phone
 76b9c4d9a6f55ac6b34f89f94071ddf788c22091589a33fac4cf24754fafc1e3  ./dot-ui/phone/icons/org.dotui.Phone.svg
 2ac66104037015f5361e1a6cbbd9259f02ba8aa7d79546fdf06acc7cc18d6a70  ./dot-ui/phone/install.sh
 273a0c41db9cfb7ea56a04ecacdaf06b4e948d23f32f075f3dabfddc8f9d817e  ./dot-ui/phone/org.dotui.Phone.desktop
-a14c4bd0d8450208a89b2a35d2d6174765dc1dd37172ed83056cb904786270d8  ./dot-ui/phone/phone_daemon.py
+a7205422c8b5007fef48ce6a783e05abd52c06ed9eee35f8328e9a60869ad801  ./dot-ui/phone/phone_daemon.py
 4c27a8f2c482b23094326e65fe88c7beb581fb0f7aa4267a60c8ee9e09cdffba  ./dot-ui/phone/phone.py
-e0e8d01a2ae6fda37831a204d5ac2a11a906df9386d82c1f682f1a6149425cfa  ./dot-ui/phone/README.md
-1e1e9baf964623264f85838f04378ac1692ae44a7056102d3c5b1d5185381793  ./dot-ui/phone/ui/index.html
-c4f690597dc68e04bf5eba06420f43bd498c212d0fce03a230f93b3692240250  ./dot-ui/phone/ui/phone.css
-e1954fb8364611c5bf01fc59184629ab76e582303b646691c657c37f039b5b92  ./dot-ui/phone/ui/phone.js
+e109f1642e85ed12f2ddc9f8fc8b111ad2efe377a9a50a2aa9ac583ee25451e8  ./dot-ui/phone/README.md
+79ca0f609cbd9c3253990f199311ff1e4ce61ec15e2dac6f40aaa8a853c583e8  ./dot-ui/phone/ui/index.html
+22b84b993395f3989305ee788493a1b11b4b92965c5082e300cf0a13ad2126b8  ./dot-ui/phone/ui/phone.css
+48d79f20784e44a233388fe330cc32d6142e910a1f447d13da830a495edfb393  ./dot-ui/phone/ui/phone.js
 a666a0cf3eab5e6f952a79c261199a6dc755743dd72e8a7b7e872456e1070b78  ./dot-ui/phone/uninstall.sh
 a48b89f22b331938a22344de09bcfb3931f243c14f21865ec8bd3bf2066c62c9  ./dot-ui/README.md
 559705aecef4413f2257619bab0a26a3984bd941337257d9467f783c51a450f1  ./dot-ui/reference/DOT-UI — Boot Animation.html
