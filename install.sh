@@ -77,7 +77,6 @@ MAP=(
   "dot-ui/studio                    dot-ui/studio"
   "dot-ui/phone                     dot-ui/phone"
   "dot-ui/devices                    dot-ui/devices"
-  "dot-ui/login-screen               dot-ui/login-screen"
   "dot-ui/studio/icons/org.dotui.Studio.svg  .local/share/icons/hicolor/scalable/apps/org.dotui.Studio.svg"
   "bin/dotui-notch                   .local/bin/dotui-notch"
   "llm/start-gpt-oss.sh              llama.cpp/start-gpt-oss.sh"
@@ -374,8 +373,5 @@ cat <<EOM
    • Lumi for LibreOffice: the sparkle button on Writer, Calc and Impress documents.
    • Phone: pair your Android or iPhone in Settings → Bluetooth, then open Phone. Calls ring in the notch.
    • Theme (in the DOT-UI app): style (dot-ui or Glass UI), accent colour, lock-screen picture and widgets.
-   • Login screen picture (optional, needs your password once):
-       python3 ~/dot-ui/login-screen/make.py && pkexec bash ~/dot-ui/login-screen/install.sh
-       undo: pkexec bash ~/dot-ui/login-screen/undo.sh
   Undo everything: ${BK/#$H/~}/restore.sh
 EOM

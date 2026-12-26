@@ -166,6 +166,10 @@ cover: Suzanne Valadon, *Portrait of Erik Satie*. Both are public domain, from W
 
 **Smaller things**
 * Lumi and Share say *this laptop*, *this desktop* or *this computer*, depending on what the computer is.
+* **Removed:** the login-screen picture kit (`~/dot-ui/login-screen`). The screen before you sign in is Ubuntu's own;
+  the dot-ui look, your picture and the lock screen start once you are signed in, and stay through lock and sleep.
+  If you installed the kit earlier, run `pkexec bash ~/dot-ui/login-screen/undo.sh` once before updating, then delete
+  that folder.
 
 ### v4.1 · 23 Dec 2026
 **Phone** (a new app: app menu › *Phone*)
@@ -215,9 +219,7 @@ Demo films now always use the repo's own dot wallpaper, never the one on the rec
 * Widgets on the lock screen: weather, battery, calendar, now playing and a note. Drag them into a corner or under
   the clock; remove one, or all. The clock and widgets use your accent colour.
 
-**Login screen picture** (optional, needs your password once): `~/dot-ui/login-screen` builds a copy of Ubuntu's
-own login-screen theme with your lock picture behind it and installs it as an alternative, with an undo script.
-See *Part 3* of the Setup guide.
+**Login screen picture:** an optional kit put your lock picture behind Ubuntu's login screen (removed again in v4.2).
 
 **Studio** has its own app icon (a photo studio: softbox light and camera).
 
@@ -565,15 +567,7 @@ pkexec cp ~/dot-ui/devices/70-dot-ui-mouse.rules /etc/udev/rules.d/ && pkexec ud
 systemctl --user enable --now dot-ui-mouse.service
 # boot extras
 sudo ~/dot-ui/boot/fast-boot.sh
-# your lock picture behind the login screen (rebuild after changing the picture or after Ubuntu theme updates)
-python3 ~/dot-ui/login-screen/make.py && pkexec bash ~/dot-ui/login-screen/install.sh
-pkexec bash ~/dot-ui/login-screen/undo.sh          # Ubuntu's own login screen again
 ```
-The login screen is drawn by the system before you sign in, so extensions can't change it; this kit only adds a
-theme file (an `update-alternatives` choice) and never edits Ubuntu's own. If the login screen ever fails to show,
-press Ctrl+Alt+F3, sign in and run `sudo bash ~/dot-ui/login-screen/undo.sh`. `make.py` needs
-`glib-compile-resources`; if it isn't installed, it unpacks Ubuntu's `libgio-2.0-dev-bin` package into its own
-folder (nothing is installed).
 
 ---
 
@@ -620,7 +614,6 @@ folder (nothing is installed).
 | **8 imported Glyph Museum glyphs** (community designs, each file links to its post and author) | `~/.config/nothing-widgets/glyphs/` |
 | GPU profile + per-app GPU choices | `~/.config/dot-ui/gpu.json` |
 | Theme: style, accent colour, lock-screen picture and widgets | `~/.config/dot-ui/theme.json` (the GitHub copy uses the desktop picture) |
-| Login-screen picture kit | `~/dot-ui/login-screen/` (`make.py`, `install.sh`, `undo.sh`) |
 | DOT-UI app (Python backend + HTML UI) | `~/dot-ui/app/` |
 | Hidden launcher used by "Details…" | `~/.local/share/applications/org.dotui.Suite.desktop` |
 | Notch command | `~/.local/bin/dotui-notch` |
@@ -676,12 +669,13 @@ home folder.
 | Thing | Why |
 |---|---|
 | NVIDIA driver, kernel | The Ubuntu installer handles them ("third-party software"). |
-| GRUB fast boot, login-screen picture | Need `sudo`/your password, so `install.sh` only copies them. Run them yourself (Fresh install, step 6; Setup guide, Part 3). |
+| GRUB fast boot | Needs `sudo`/your password, so `install.sh` only copies it. Run it yourself (Fresh install, step 6; Setup guide, Part 3). |
+| Login-screen picture | Removed in v4.2: the screen before you sign in is Ubuntu's own. The dot-ui look and the lock screen start once you are signed in. |
 | Partition changes (8 GB merge) | One-off disk operation, not a setting. |
 | Boot splash (Plymouth) | Removed in v4: the computer starts with Ubuntu's own boot screen. |
 | Glyph sync (music / notifications / calls) | Tried, then removed at your request. |
 | Nothing's own fonts (NType 82, Ndot 55, Nothing Font 5x7) | Copyrighted by Nothing, so not redistributed here. If you have the font files, drop them into `files/fonts/nothing/` before running `./install.sh` (or into `~/.local/share/fonts/nothing/` afterwards). Without them the widgets fall back to Space Grotesk / Space Mono / Doto and still work. |
-| Personal wallpaper, lock-screen picture | Not redistributable / personal. The Nothing dot wallpapers (dark/light) are included; the Glass UI picture and the login-screen picture are made on your computer from your own wallpaper. |
+| Personal wallpaper, lock-screen picture | Not redistributable / personal. The Nothing dot wallpapers (dark/light) are included; the Glass UI picture is made on your computer from your own wallpaper. |
 | Steam games, snap apps, browser data | Reinstall apps normally. They sync their own data. |
 | Your password or any login | Never stored anywhere in this package. |
 | AI models and the llama.cpp / stable-diffusion.cpp builds | Too big and under their own licences: the [Setup guide](#setup-guide) builds and downloads them. |
@@ -726,7 +720,6 @@ git add -A && git commit -m "Update" && git push
   Nothing Widgets / Nothing Display / DOT-UI / DOT-UI lock screen / Quick Settings Pages. Then, in
   Settings → Appearance, pick the default style.
 * Boot extras: `sudo ~/dot-ui/boot/fast-boot.sh --undo`.
-* Login-screen picture: `pkexec bash ~/dot-ui/login-screen/undo.sh`.
 * Phone: `~/dot-ui/phone/uninstall.sh` (add `--forget` to also remove its settings and log).
 * Power button back to asking: `gsettings set org.gnome.settings-daemon.plugins.power power-button-action interactive`.
 
@@ -755,7 +748,7 @@ git add -A && git commit -m "Update" && git push
 | LibreOffice has no Lumi menu | Install the add-on (Setup guide, step 7) and restart LibreOffice. |
 | Mouse remapping does nothing | Give the one-time permission (Setup guide, Part 3), then unplug and replug the mouse. |
 | Lock screen looks like GNOME's own | DOT-UI › Theme › Lock screen: turn on the lock screen extension, then log out and in. It shows when you lock (Super+L, lid, screen timeout). |
-| After a restart the login screen is Ubuntu's | That screen comes before you sign in and is not the lock screen. For your picture there, see *Part 3* of the Setup guide. |
+| After a restart the login screen is Ubuntu's | That is expected: that screen comes before you sign in and is not the lock screen. dot-ui starts once you are signed in. |
 | Lock picture looks like plain fog | Set Blur to *Soft* or *Off* in DOT-UI › Theme. |
 | Glass UI looks solid | Needs `python3-pil`; then switch the style off and on again in DOT-UI › Theme. |
 | "Power Off in 60 seconds" after opening the lid | The laptop sends a power-button press with the lid; the installer sets the power button to do nothing. |
@@ -792,7 +785,6 @@ same licence. Parts made by others keep their own licences, listed below; their 
 |---|---|---|
 | WhiteSur cursors | [vinceliuice/WhiteSur-cursors](https://github.com/vinceliuice/WhiteSur-cursors) | GPL-3.0 |
 | dot-ui GTK / Shell theme (recoloured and modified) | based on [vinceliuice/WhiteSur-gtk-theme](https://github.com/vinceliuice/WhiteSur-gtk-theme) | MIT |
-| Login-screen kit: copies Ubuntu's Yaru shell theme on your computer (not included) | [ubuntu/yaru](https://github.com/ubuntu/yaru) | GPL-3.0 / CC BY-SA 4.0 |
 | User Themes extension | [GNOME Shell Extensions](https://gitlab.gnome.org/GNOME/gnome-shell-extensions) | GPL-2.0 or later |
 | Space Grotesk, Space Mono, Doto | Google Fonts ([Space Grotesk](https://github.com/floriankarsten/space-grotesk), [Space Mono](https://github.com/googlefonts/spacemono), [Doto](https://github.com/oliverlalan/Doto)) | SIL Open Font License 1.1 |
 | Weather data | [open-meteo.com](https://open-meteo.com) | CC BY 4.0 |
@@ -807,7 +799,7 @@ same licence. Parts made by others keep their own licences, listed below; their 
 | Voice: onnx-asr, Silero VAD, Parakeet TDT (not included, downloaded) | [istupakov/onnx-asr](https://github.com/istupakov/onnx-asr), [snakers4/silero-vad](https://github.com/snakers4/silero-vad), [NVIDIA Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) | MIT, MIT, CC-BY-4.0 |
 | Studio models: IS-Net (rembg), MobileSAM, LaMa, Real-ESRGAN (not included, downloaded) | [danielgatis/rembg](https://github.com/danielgatis/rembg), [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM), [Carve/LaMa-ONNX](https://huggingface.co/Carve/LaMa-ONNX), [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | Apache-2.0, Apache-2.0, Apache-2.0, BSD-3-Clause |
 | Lyrics | [lrclib.net](https://lrclib.net) | free API |
-| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio and its icon, Phone and its icon, Theme page, Glass UI, dot-lock lock screen, login-screen kit, mouse remapper, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | GPL-3.0-or-later ([`LICENSE`](LICENSE)) |
+| Nothing-widgets, nothing-display, quick-pages, DOT-UI, the notch, Lumi, Writing Tools, Lumi for LibreOffice, Share (own implementation), Studio and its icon, Phone and its icon, Theme page, Glass UI, dot-lock lock screen, mouse remapper, weather icons, dot wallpapers, built-in glyphs (Breathe, Orbit, Smile) | made for this setup | GPL-3.0-or-later ([`LICENSE`](LICENSE)) |
 
 **Glyph Museum glyphs.** The 8 imported glyphs in `files/config/nothing-widgets/glyphs/` are community
 designs from [Glyph Museum](https://glyphmuseum.com); each file links to its post. Thanks to their authors:

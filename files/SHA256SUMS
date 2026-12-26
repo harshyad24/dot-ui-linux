@@ -233,9 +233,6 @@ fd3fee006da25706b41ee0c9c4508926b0186278d470cbf7ae698cc951ec9b6c  ./dot-ui/libre
 70b334627f408c33183b472aab239b7daccdbd98aeed868425526dd0004fb641  ./dot-ui/libreoffice/ghost-tools/ghost_tools.py
 54e15b51b3a646e6cc81f404ae84f5e975898527eee95c56fe6fc94363526685  ./dot-ui/libreoffice/ghost-tools/META-INF/manifest.xml
 35993e298e292788824322ca2b7c50a03969c842398cb2811ca7da8137932c66  ./dot-ui/libreoffice/ghost-tools.oxt
-396222b2754f174cd30b435072990d73e28fe11ec89389e9a3aa0f671537fb23  ./dot-ui/login-screen/install.sh
-a125e0241efc5a28f1e236072ec9df7e0f1e60f6fce638b7e908bbeeba3932d7  ./dot-ui/login-screen/make.py
-8487c411d14e792648103a74e8e908851d5f5b022cae52bfbdc889be3fdcfdda  ./dot-ui/login-screen/undo.sh
 5a2fe72d304403426ba54b35e06715dac8b9094e13e40947a58ef77b2aa5f1d4  ./dot-ui/notch/claude_hook.py
 46177f5e5bdb5970cb02db4bd738a340c5443964c0baa48b9e76b64783fb36e2  ./dot-ui/notch/notch_helper.py
 d76219659d0ea0411999d05102cfaac771fafbfa37ebdc99d7cd0a0b00bf75e4  ./dot-ui/office/lumi_office.py

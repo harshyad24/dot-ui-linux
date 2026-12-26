@@ -37,7 +37,6 @@ whether it is in the backup, and where it lives.
 | ✔ | `~/dot-ui/studio/` | Studio photo editor (models downloaded by `get-models.sh`) |
 | ✔ | `~/dot-ui/phone/` | Phone: calls and texts over Bluetooth (app, service, notch call peek in `dot-ui@local/notch/phone.js`) |
 | ✔ | `~/.config/systemd/user/dot-ui-phone.service`, `~/.config/wireplumber/wireplumber.conf.d/51-dot-ui-phone.conf`, `~/.local/share/applications/org.dotui.Phone.desktop`, `~/.local/share/icons/hicolor/scalable/apps/org.dotui.Phone.svg` | Phone service, hands-free calls setting (mSBC off), menu entry and icon (made by `~/dot-ui/phone/install.sh`) |
-| ✔ | `~/dot-ui/login-screen/` | login-screen picture kit (`make.py`, `install.sh`, `undo.sh`); its `build/` (your picture) and `tools/` are rebuilt, not packaged |
 | ✔ | `~/llama.cpp/start-gpt-oss.sh`, `~/.local/share/applications/gpt-oss.desktop` | GPT-OSS chat launcher |
 | ✖ | `~/llama.cpp`, `~/stable-diffusion.cpp`, `~/whisper.cpp` builds, `~/models/`, `~/.cache/huggingface` | built / downloaded by the Setup guide |
 | ✖ | `~/Pictures/Lumi/` | pictures Lumi made: yours, never packaged |
@@ -65,7 +64,7 @@ whether it is in the backup, and where it lives.
 | `systemd-container` package (3 Dec) | installed for headless testing, not needed by the desktop |
 | Boot splashes (DOT-UI, then Ubuntu-logo with startup sound) | both installed earlier, removed 22 Dec at your request; Ubuntu's own boot screen is back. Sources kept privately in `~/dot-ui/backups/` |
 | `/etc/grub.d/99_fast_boot` (5 Dec) | hides the GRUB menu (Esc shows it); from `~/dot-ui/boot/fast-boot.sh` |
-| `/usr/local/share/dot-ui/gdm-theme.gresource` + `gdm-theme.gresource` alternative (22 Dec) | login-screen picture, from `~/dot-ui/login-screen/install.sh`; `undo.sh` goes back to Ubuntu's |
+| `/usr/local/share/dot-ui/gdm-theme.gresource` + `gdm-theme.gresource` alternative (22 Dec) | login-screen picture; undone 22 Dec and the kit removed 26 Dec: Ubuntu's own login screen |
 | `/etc/udev/rules.d/70-dot-ui-mouse.rules` | only if you give the mouse remapper permission (pkexec) |
 | CUDA 13.5 toolkit in `/usr/local/cuda-13.5` | for building llama.cpp / stable-diffusion.cpp |
 | `ec_sys` keyboard test | module unloaded, EC value restored; nothing persists |

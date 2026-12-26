@@ -1,5 +1,6 @@
 #!/bin/bash
 # Re-collects every customization from THIS computer into ./files (run any time you change something).
+# 2026-12-26: the login-screen picture kit is removed (Ubuntu's own login screen; the lock screen keeps your picture).
 # 2026-12-25: adds the Lumi Models choices (models.json) and saved LibreOffice theme kits (design-themes): both personal, so they stay in files/data (never on GitHub). The phone's address (phone.json) is never copied.
 # 2026-12-23: adds dot-ui Phone (~/dot-ui/phone: calls + texts from Android/iPhone over Bluetooth; nothing from the phone is ever saved, so there is nothing personal to copy).
 # 2026-12-22: adds the Theme page (accent colours, Glass UI), the custom lock screen (dot-lock@local), the login-screen
@@ -77,7 +78,7 @@ copy .local/share/backgrounds                     backgrounds
 
 echo "[DOT-UI suite: app, notch, Ghost, Writing Tools, LibreOffice add-on, Share, Devices, Studio, Phone, boot]"
 mkdir -p "$N/dot-ui"
-for d in app README.md reference boot dev notch ghost office libreoffice share studio phone devices icons login-screen previews backups; do
+for d in app README.md reference boot dev notch ghost office libreoffice share studio phone devices icons previews backups; do
     copy dot-ui/$d dot-ui/$d
 done
 find "$N/dot-ui" -name '__pycache__' -prune -exec rm -rf {} +
@@ -85,8 +86,6 @@ find "$N/dot-ui" -name '__pycache__' -prune -exec rm -rf {} +
 if [ -x "$H/dot-ui/ghost/.venv/bin/pip" ]; then
     "$H/dot-ui/ghost/.venv/bin/pip" freeze > "$N/dot-ui/ghost/requirements.txt" 2>/dev/null && echo "  + ghost/requirements.txt (venv package list)"
 fi
-# login-screen kit: build/ holds your picture, tools/ a downloaded Ubuntu package; make.py rebuilds both
-rm -rf "$N/dot-ui/login-screen/build" "$N/dot-ui/login-screen/tools"
 rm -rf "$N/dot-ui/ghost/.venv" "$N/dot-ui/dev/libreoffice/film-data" "$N/dot-ui/dev/libreoffice/film-out" \
        "$N/dot-ui/dev/office/film-data" "$N/dot-ui/dev/ytdlp"
 # test screenshots and films are rebuilt by the tests: only the private backup keeps them (PUBLIC=1 drops them)
